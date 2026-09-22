@@ -29,6 +29,7 @@ class CanvasSurface;
 class GraphicsBufferHolder;
 class FrameBox;
 class Node;
+class ImageValue;
 
 struct RenderInfo {
     void* updatedBufferAddress;
@@ -52,6 +53,8 @@ struct PrevDrawnStackingContextInfo {
         needsGraphicsBuffer = hasThisLayerThisTime = isEqualsWithPrevDrawing =
             isVisibleBefore = false;
         graphicsBufferHolder = nullptr;
+        maskSurface = nullptr;
+        maskImage = nullptr;
         graphicsLayerOwner = nullptr;
         opacity = 1;
         transformMatrix = SkMatrix::I();
@@ -71,6 +74,8 @@ struct PrevDrawnStackingContextInfo {
     SkMatrix transformMatrix;
     float opacity;
     GraphicsBufferHolder* graphicsBufferHolder;
+    CanvasSurface* maskSurface;
+    ImageValue* maskImage;
     LayoutRect graphicsBufferVisibleRect;
     float additionalPixelRatio;
 };

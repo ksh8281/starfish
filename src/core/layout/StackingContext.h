@@ -128,6 +128,8 @@ struct StackingContextRareData : public gc {
     LayoutRect m_visibleRect;
     float m_additionalPixelRatio;
     GraphicsBufferHolder* m_graphicsBufferHolder;
+    CanvasSurface* m_maskSurface;
+    ImageValue* m_lastMaskImage;
     SkMatrix m_matrix;
     TextDecorationData m_textDecorationData;
 
@@ -141,6 +143,10 @@ protected:
     {
         GC_set_bit(desc, GC_WORD_OFFSET(StackingContextRareData,
                                         m_graphicsBufferHolder));
+        GC_set_bit(desc,
+                   GC_WORD_OFFSET(StackingContextRareData, m_maskSurface));
+        GC_set_bit(desc,
+                   GC_WORD_OFFSET(StackingContextRareData, m_lastMaskImage));
     }
 };
 
@@ -352,6 +358,18 @@ public:
         }
         return nullptr;
     }
+    CanvasSurface* maskSurface()
+    {
+        if (m_rareData) {
+            return m_rareData->m_maskSurface;
+        }
+        return nullptr;
+    }
+    void setMaskSurface(CanvasSurface* surface)
+    {
+        ensureRareData();
+        m_rareData->m_maskSurface = surface;
+    }
     void clearGraphicsBuffer();
 
     RepaintingWhenScrollingReason repaintingWhenScrollingReason();
@@ -407,6 +425,7 @@ protected:
     void fillGraphicsBufferContents(Canvas* canvas,
                                     PaintingStackingContextContext& ctx);
     void applyMask(Canvas* canvas, PaintingStackingContextContext& ctx);
+    void updateMaskSurface();
 
     bool m_needsGraphicsBuffer : 1;
     bool m_hasNon2DRectTransform : 1;

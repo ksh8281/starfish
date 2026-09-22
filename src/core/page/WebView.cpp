@@ -1,4 +1,3 @@
-// #define STARFISH_ENABLE_PROFILE_TIMER
 /*
  * Copyright (c) 2017-present Samsung Electronics Co., Ltd
  *
@@ -1514,6 +1513,11 @@ static void saveCurrentPaintingState(StackingContext* ctx)
         info.graphicsBufferVisibleRect = ctx->visibleRect();
         info.additionalPixelRatio = ctx->additionalPixelRatio();
         info.graphicsBufferHolder = ctx->graphicsBufferHolder();
+        info.maskSurface = ctx->maskSurface();
+        info.maskImage = ctx->owner()->style()
+                             ? ctx->owner()->style()->maskImage(0)
+                             : nullptr;
+        ctx->setMaskSurface(nullptr);
     } else {
         StackingContext* owner = ctx->parent();
         while (owner != nullptr && !owner->needsGraphicsBuffer()) {
@@ -1856,6 +1860,10 @@ RenderResult WebView::rendering(bool force)
                 if (iter->second.graphicsBufferHolder) {
                     iter.value().graphicsBufferHolder->flushSurfaces();
                     iter.value().graphicsBufferHolder = nullptr;
+                }
+                if (iter->second.maskSurface) {
+                    iter.value().maskSurface->detachNativeBuffer();
+                    iter.value().maskSurface = nullptr;
                 }
                 iter++;
             }
