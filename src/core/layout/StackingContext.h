@@ -34,6 +34,7 @@ class PaintPassMemos;
 class Node;
 class StackingContext;
 class BrowsingContext;
+class ComputedStyle;
 
 enum NeedsGraphicsLayerReason ENSURE_ENUM_UNSIGNED {
     NeedsGraphicsLayerReasonNone,
@@ -129,7 +130,8 @@ struct StackingContextRareData : public gc {
     float m_additionalPixelRatio;
     GraphicsBufferHolder* m_graphicsBufferHolder;
     CanvasSurface* m_maskSurface;
-    ImageValue* m_lastMaskImage;
+    ComputedStyle* m_maskStyle;
+    size_t m_maskResourceSignature;
     SkMatrix m_matrix;
     TextDecorationData m_textDecorationData;
 
@@ -145,8 +147,7 @@ protected:
                                         m_graphicsBufferHolder));
         GC_set_bit(desc,
                    GC_WORD_OFFSET(StackingContextRareData, m_maskSurface));
-        GC_set_bit(desc,
-                   GC_WORD_OFFSET(StackingContextRareData, m_lastMaskImage));
+        GC_set_bit(desc, GC_WORD_OFFSET(StackingContextRareData, m_maskStyle));
     }
 };
 
@@ -370,6 +371,14 @@ public:
         ensureRareData();
         m_rareData->m_maskSurface = surface;
     }
+    ComputedStyle* maskStyle()
+    {
+        return m_rareData ? m_rareData->m_maskStyle : nullptr;
+    }
+    size_t maskResourceSignature()
+    {
+        return m_rareData ? m_rareData->m_maskResourceSignature : 0;
+    }
     void clearGraphicsBuffer();
 
     RepaintingWhenScrollingReason repaintingWhenScrollingReason();
@@ -425,6 +434,7 @@ protected:
     void fillGraphicsBufferContents(Canvas* canvas,
                                     PaintingStackingContextContext& ctx);
     void applyMask(Canvas* canvas, PaintingStackingContextContext& ctx);
+    void paintMask(Canvas* maskCanvas);
     void updateMaskSurface();
 
     bool m_needsGraphicsBuffer : 1;

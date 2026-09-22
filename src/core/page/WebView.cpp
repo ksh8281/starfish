@@ -1514,9 +1514,8 @@ static void saveCurrentPaintingState(StackingContext* ctx)
         info.additionalPixelRatio = ctx->additionalPixelRatio();
         info.graphicsBufferHolder = ctx->graphicsBufferHolder();
         info.maskSurface = ctx->maskSurface();
-        info.maskImage = ctx->owner()->style()
-                             ? ctx->owner()->style()->maskImage(0)
-                             : nullptr;
+        info.maskStyle = ctx->maskStyle();
+        info.maskResourceSignature = ctx->maskResourceSignature();
         ctx->setMaskSurface(nullptr);
     } else {
         StackingContext* owner = ctx->parent();

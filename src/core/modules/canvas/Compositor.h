@@ -114,7 +114,8 @@ public:
     virtual void punchHole(const Unit::Rect& rt) = 0;
 
     virtual void setMaskSurface(CanvasSurface* maskSurface, float offsetX,
-                                float offsetY)
+                                float offsetY, float maskWidth,
+                                float maskHeight)
     {
     }
     virtual void clearMaskSurface()

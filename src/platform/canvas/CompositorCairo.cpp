@@ -63,6 +63,8 @@ public:
         m_currentMaskSurface = nullptr;
         m_maskOffsetX = 0;
         m_maskOffsetY = 0;
+        m_maskWidth = 0;
+        m_maskHeight = 0;
 
         initFromBuffer(data->mapBuffer(), data->bufferWidth(),
                        data->bufferHeight(), data->bufferStride());
@@ -295,11 +297,14 @@ public:
     }
 
     virtual void setMaskSurface(CanvasSurface* maskSurface, float offsetX,
-                                float offsetY) override
+                                float offsetY, float maskWidth,
+                                float maskHeight) override
     {
         m_currentMaskSurface = maskSurface;
         m_maskOffsetX = offsetX;
         m_maskOffsetY = offsetY;
+        m_maskWidth = maskWidth;
+        m_maskHeight = maskHeight;
     }
 
     virtual void clearMaskSurface() override
@@ -350,9 +355,11 @@ public:
                     cairo_pattern_create_for_surface(maskImage);
                 cairo_matrix_t maskMatrix;
                 cairo_matrix_init_translate(&maskMatrix, xx, yy);
-                double scale = (double)m_currentMaskSurface->bufferWidth() /
-                               m_currentMaskSurface->width();
-                cairo_matrix_scale(&maskMatrix, scale, scale);
+                cairo_matrix_scale(
+                    &maskMatrix,
+                    (double)m_currentMaskSurface->bufferWidth() / m_maskWidth,
+                    (double)m_currentMaskSurface->bufferHeight() /
+                        m_maskHeight);
                 cairo_pattern_set_matrix(maskPattern, &maskMatrix);
 
                 cairo_mask(m_canvas, maskPattern);
@@ -481,6 +488,8 @@ protected:
     CanvasSurface* m_currentMaskSurface;
     float m_maskOffsetX;
     float m_maskOffsetY;
+    float m_maskWidth;
+    float m_maskHeight;
 };
 
 uint32_t CompositorFactory::maximumTextureSizeCairo()
