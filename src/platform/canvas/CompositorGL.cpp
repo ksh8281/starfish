@@ -5455,14 +5455,16 @@ public:
                 }
                 GLuint texture =
                     m_currentMaskSurface->m_textureFragments[0].textureID;
+                float top = (localDst.y() + m_maskOffsetY) / m_maskHeight;
+                float height = localDst.height() / m_maskHeight;
+                // Cairo uploads the CSS mask with its top row at texture
+                // coordinate zero. The clip-path mask comes from an FBO and
+                // uses the opposite Y direction in the shader.
                 float uv[4] = { (localDst.x() + m_maskOffsetX) / m_maskWidth,
-                                (localDst.y() + m_maskOffsetY) / m_maskHeight,
+                                csGL->isFlipYNeeded() ? 1 - top - height
+                                                      : 1 - top,
                                 localDst.width() / m_maskWidth,
-                                localDst.height() / m_maskHeight };
-                if (csGL->isFlipYNeeded()) {
-                    uv[1] += uv[3];
-                    uv[3] = -uv[3];
-                }
+                                csGL->isFlipYNeeded() ? height : -height };
                 if (primaryMask) {
                     secondMask = texture;
                     for (int i = 0; i < 4; i++) {
