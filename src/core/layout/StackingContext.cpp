@@ -48,6 +48,7 @@
 #include "core/modules/canvas/image/BufferedNativeImageData.h"
 #include "core/style/CSSGradientValue.h"
 #include "core/style/GradientData.h"
+#include "core/util/VectorWithInlineStorage.h"
 #include "core/modules/canvas/NativeGradient.h"
 #include "platform/loader/ImageResource.h"
 
@@ -3596,10 +3597,14 @@ void StackingContext::compositeScrollbar(Compositor* compositor)
     }
 }
 
+using CompositorFilterList =
+    VectorWithInlineStorage<2, Compositor::FilterOperation,
+                            std::allocator<Compositor::FilterOperation>>;
+
 // The compositor passes for a filter list, in its order (Filter Effects 1:
 // each function takes the result of the one before).
 static void addFilterOperations(FilterFunctions* filters, bool withDropShadows,
-                                std::vector<Compositor::FilterOperation>& out)
+                                CompositorFilterList& out)
 {
     for (auto f : *filters) {
         Compositor::FilterOperation op = {};
@@ -3867,10 +3872,9 @@ void StackingContext::compositeStackingContext(Compositor* compositor)
             // ancestor's drop-shadow(), which would fall on the ancestor's
             // content. Compositing the subtree into one surface would give
             // it the group's shadow, at the cost of a target per group.
-            // Kept between composites: the compositor copies the list.
-            static thread_local std::vector<Compositor::FilterOperation>
-                operations;
-            operations.clear();
+            // The compositor copies the list. A thread-local destructor would
+            // keep the implementation loaded for the host thread's lifetime.
+            CompositorFilterList operations;
             if (ownerStyle->hasAvailableFilter()) {
                 addFilterOperations(ownerStyle->filter().value(), true,
                                     operations);
@@ -3880,7 +3884,7 @@ void StackingContext::compositeStackingContext(Compositor* compositor)
                     ancestor->owner()->style()->filter().value(), false,
                     operations);
             }
-            if (!operations.empty()) {
+            if (operations.size()) {
                 compositor->enableFilterEffect(operations.data(),
                                                operations.size());
             }

@@ -245,9 +245,20 @@ public:
         m_glRenderTargetCallbacks = cb;
     }
 
-    CompositorCommandCallbacks& compositorCommandCallbacks()
+    void registerCompositorCommandCallbacks(
+        const CompositorCommandCallbacks& cb)
     {
-        return m_compositorCommandCallbacks;
+        m_compositorCommandCallbacks.reset(new CompositorCommandCallbacks(cb));
+    }
+
+    bool recordsCompositorCommands() const
+    {
+        return !!m_compositorCommandCallbacks;
+    }
+
+    const CompositorCommandCallbacks& compositorCommandCallbacks() const
+    {
+        return *m_compositorCommandCallbacks;
     }
 
     void registerSoftwareRenderTargetCallbacks(
@@ -413,6 +424,8 @@ public:
 #endif
 protected:
     Renderer(Starfish* starfish);
+    RenderResult renderFrame(
+        const std::function<void(const RenderResult&)>& onPainted);
     void clearNativeHandlers();
     void scheduleNextFrame(unsigned delayMs);
 
@@ -434,7 +447,7 @@ protected:
 
     std::function<RenderInfo(void)> m_renderingPrepareCallback;
     GLRenderTargetCallbacks m_glRenderTargetCallbacks;
-    CompositorCommandCallbacks m_compositorCommandCallbacks;
+    std::unique_ptr<CompositorCommandCallbacks> m_compositorCommandCallbacks;
     SoftwareRenderTargetCallbacks m_softwareRenderTargetCallbacks;
     std::function<void(const RenderResult& renderResult)>
         m_renderingFinishedCallback;

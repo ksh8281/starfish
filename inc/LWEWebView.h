@@ -438,12 +438,15 @@ public:
 
     // The producer exports each layer texture while its own context is current.
     // nativeImage is a borrowed EGLImage for external textures, zero for 2D.
-    // The returned function supplies a sampler in the consumer's context.
+    // The returned function supplies a texture name of the same target in the
+    // consumer's context. An empty function or a zero name skips the pass.
     using PrepareGLTexture =
         std::function<std::function<unsigned()>(unsigned, uintptr_t)>;
-    // Run replay once in an isolated consumer GL context. The callback must
-    // wait for the GPU to finish sampling the layers before it returns.
-    // Both callbacks and their arguments are scoped to the current pass.
+    // Run replay once with an isolated consumer GL context current. Order
+    // consumer sampling after the producer's uploads (for example, flush a
+    // shared fence on the producer and wait on the consumer). Before returning,
+    // wait for sampling to finish. Both callbacks and their arguments are
+    // scoped to this pass.
     using SubmitGLCommands =
         std::function<void(const std::function<void()>& replay)>;
 

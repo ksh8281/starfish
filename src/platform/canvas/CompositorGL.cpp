@@ -352,6 +352,14 @@ static bool immutableTextureUpload()
 #endif
 static size_t g_maxTextureSize = MIN_MAX_TEXTURE_SIZE;
 
+static GLint currentGLMajorVersion(GL* gl)
+{
+    GLint major = 2;
+    gl->getIntegerv(GL_MAJOR_VERSION, &major);
+    // ES 2 does not recognize GL_MAJOR_VERSION.
+    return gl->getError() == GL_NO_ERROR ? major : 2;
+}
+
 static void checkError(GL* gl)
 {
 #if !defined(NDEBUG)
@@ -1043,6 +1051,8 @@ public:
         m_clipPathCache;
 
     GL* m_gl;
+    GLint m_maxTextureSize = 0;
+    bool m_useSingleChannelMasks = false;
     size_t m_screenPixels = 0;
     Optional<GLRenderTarget> m_target;
     bool m_needsSync = false;
@@ -1053,8 +1063,6 @@ public:
 
     explicit CompositorContextGL(GL* api)
     {
-        STARFISH_LOG_INFO("CompositorContextGL::CompositorContextGL");
-
         m_gl = api;
         clearGLProgramVariables();
 
@@ -1216,7 +1224,6 @@ public:
 
     ~CompositorContextGL()
     {
-        STARFISH_LOG_INFO("CompositorContextGL::~CompositorContextGL");
         useProgram(0);
 
         cleanUpTextureCache();
@@ -1686,6 +1693,7 @@ public:
         }
         m_maskTextureCache.clear();
         m_maskTextureCacheOrder.clear();
+        m_maskTextureCacheBytes = 0;
     }
 
     virtual void willRendering() override
@@ -3065,6 +3073,7 @@ void CompositorFactory::destroyCompositorContextGl(Renderer* renderer,
                                                    CompositorContext* ctxInput)
 {
     if (ctxInput) {
+        STARFISH_LOG_INFO("Destroy renderer compositor context");
         CompositorContextGL* ctx = (CompositorContextGL*)ctxInput;
         delete ctx;
     }
@@ -3108,6 +3117,7 @@ void setupDebugCallback(GL* gl)
 CompositorContext* CompositorFactory::initCompositorContextGl(
     Renderer* renderer)
 {
+    STARFISH_LOG_INFO("Create renderer compositor context");
     CompositorContextGL* compositorContext =
         new CompositorContextGL(renderer->gl());
     GL* gl = renderer->gl();
@@ -3126,23 +3136,9 @@ CompositorContext* CompositorFactory::initCompositorContextGl(
         setupDebugCallback(gl);
 #endif
 
-        bool isOpenGLES3 = true;
-        int major;
-        gl->getIntegerv(GL_MAJOR_VERSION, &major);
-        if (gl->getError()) {
-            isOpenGLES3 = false;
-            major = 2;
-        }
-
-        if (isOpenGLES3) {
-            STARFISH_LOG_INFO("GL_MAJOR_VERSION %d", (int)major);
-        } else {
-            STARFISH_LOG_INFO("GL_MAJOR_VERSION 2");
-        }
-
-        if (major >= 3) {
-            g_isOpenGLES3 = true;
-        }
+        const GLint major = currentGLMajorVersion(gl);
+        STARFISH_LOG_INFO("GL_MAJOR_VERSION %d", (int)major);
+        g_isOpenGLES3 = major >= 3;
 
         const char* ex = (const char*)gl->getString(GL_EXTENSIONS);
 
@@ -3164,7 +3160,7 @@ CompositorContext* CompositorFactory::initCompositorContextGl(
 #endif
 
 #if defined(STARFISH_TIZEN)
-        if (isOpenGLES3) {
+        if (g_isOpenGLES3) {
             g_shouldUseEGLImageOnPlainSurface = false;
         }
 #endif
@@ -3204,6 +3200,8 @@ CompositorContext* CompositorFactory::initCompositorContextGl(
         checkError(gl);
     }
 
+    compositorContext->m_maxTextureSize = g_maxTextureSize;
+    compositorContext->m_useSingleChannelMasks = g_isOpenGLES3;
     compositorContext->initializeBuffers();
 
     return compositorContext;
@@ -3380,7 +3378,8 @@ public:
                 CompositorContextGL* ctx =
                     (CompositorContextGL*)m_renderer->compositorContext();
                 if (ctx) {
-                    ctx->dropFilterResults(this, Optional<bool>());
+                    ctx->dropFilterResults(static_cast<CompositeLayerGL*>(this),
+                                           Optional<bool>());
                 }
                 for (size_t i = 0; i < m_textureFragments.size(); i++) {
                     if (m_textureFragments[i].sharedTexture) {
@@ -4287,7 +4286,7 @@ struct GLPass {
 };
 
 struct LayerMask {
-    CompositeLayerGL surface;
+    const CompositeLayerGL* surface;
     SkMatrix drawToMask;
     float width, height;
 };
@@ -4304,29 +4303,37 @@ public:
     }
 
     void record(GLOperation op, const Unit::Rect& rect,
-                const CompositorImplGLState& state, CompositeLayerGL* layer,
-                const LayerMask* masks, size_t count,
-                const CompositorCommandCallbacks& callbacks,
-                Unit::Color color = {})
+                const CompositorImplGLState& state, Unit::Color color = {})
     {
-        Draw draw{ op, rect, color, state, {}, {} };
-        if (layer) {
-            draw.layer = snapshot(*layer, callbacks);
-        }
+        m_draws.push_back({ op, rect, color, state, {}, {} });
+    }
+
+    void recordSurface(const Unit::Rect& rect,
+                       const CompositorImplGLState& state,
+                       const CompositeLayerGL& layer, const LayerMask* masks,
+                       size_t count,
+                       const CompositorCommandCallbacks& callbacks)
+    {
+        record(GLOperation::Surface, rect, state);
+        auto& draw = m_draws.back();
+        draw.layer = snapshot(layer, callbacks);
         for (size_t i = 0; i < count; ++i) {
-            draw.masks.push_back({ snapshot(masks[i].surface, callbacks),
+            draw.masks.push_back({ snapshot(*masks[i].surface, callbacks),
                                    masks[i].drawToMask, masks[i].width,
                                    masks[i].height });
         }
-        m_draws.push_back(std::move(draw));
     }
 
     void submit(const CompositorCommandCallbacks& callbacks,
                 std::vector<Compositor::FilterOperation> filters)
     {
         if (!m_draws.empty()) {
-            m_filters = std::move(filters);
-            callbacks.submit([this] { replay(); });
+            callbacks.submit([&] {
+                if (!m_draws.empty()) {
+                    replay(std::move(filters));
+                    m_draws.clear();
+                }
+            });
         }
     }
 
@@ -4352,22 +4359,25 @@ private:
         for (const auto& fragment : source.m_textureFragments) {
             unsigned id = fragment.textureID;
             if (id && !m_textures.count(id)) {
+                uintptr_t image =
+                    source.m_isEGLImageExternal ? source.nativeImage : 0;
                 m_textures.emplace(
-                    id, callbacks.prepareTexture(id, source.m_isEGLImageExternal
-                                                         ? source.nativeImage
-                                                         : 0));
+                    id, Texture{ callbacks.prepareTexture(id, image), 0 });
             }
         }
         return m_layers.size() - 1;
     }
 
-    void replay() const;
+    void replay(std::vector<Compositor::FilterOperation>&& filters);
 
     GLPass m_pass;
     std::vector<Draw> m_draws;
     std::vector<CompositeLayerGL> m_layers;
-    std::map<unsigned, std::function<unsigned()>> m_textures;
-    std::vector<Compositor::FilterOperation> m_filters;
+    struct Texture {
+        std::function<unsigned()> import;
+        unsigned name;
+    };
+    std::map<unsigned, Texture> m_textures;
 };
 
 class CompositorImplGL : public Compositor {
@@ -4387,6 +4397,14 @@ public:
     {
         gl()->viewport(0, 0, screenWidth(), screenHeight());
         m_compositorContext->updateHostColor();
+    }
+
+    void setTargetScissor()
+    {
+        const auto& target = m_pass.target.value();
+        gl()->enable(GL_SCISSOR_TEST);
+        gl()->scissor(target.clipX, target.clipY, target.clipWidth,
+                      target.clipHeight);
     }
 
     size_t screenWidth()
@@ -4488,10 +4506,10 @@ public:
     }
 
     CompositorImplGL(const GLPass& pass, CompositorContextGL* context,
-                     const CompositorCommandCallbacks* commands = nullptr)
+                     Optional<Renderer*> recordingRenderer = nullptr)
         : m_pass(pass)
-        , m_recording(commands ? new RecordedGLFrame(pass) : nullptr)
-        , m_commands(commands)
+        , m_recording(recordingRenderer ? new RecordedGLFrame(pass) : nullptr)
+        , m_recordingRenderer(recordingRenderer)
     {
         m_seenFBOUsage = false;
         m_gotBaseFBORBOId = false;
@@ -4508,7 +4526,7 @@ public:
             m_screenHeight = externalTarget.value().height;
         }
         m_compositorContext = context;
-        if (!m_commands) {
+        if (!m_recording) {
             context->m_screenPixels = pass.width * pass.height;
             context->m_target = pass.target;
             context->m_frame++;
@@ -4524,8 +4542,11 @@ public:
                 target.matrix[3], target.matrix[4], target.matrix[5],
                 target.matrix[6], target.matrix[7], target.matrix[8]);
         }
-        if (!m_commands) {
+        if (!m_recording) {
             setViewport();
+            if (externalTarget) {
+                setTargetScissor();
+            }
             gl()->disable(GL_CULL_FACE);
             gl()->disable(GL_DEPTH_TEST);
         }
@@ -4544,8 +4565,13 @@ public:
 
     ~CompositorImplGL()
     {
-        if (m_commands) {
-            m_recording->submit(*m_commands, std::move(m_filterOperations));
+        if (m_recording) {
+            m_recording->submit(
+                m_recordingRenderer->compositorCommandCallbacks(),
+                std::move(m_filterOperations));
+            // A same-thread submission may have made the consumer current.
+            // Resume on the producer before its frame fence or any WebGL work.
+            m_recordingRenderer->makeCurrent();
             return;
         }
         // Commit any clear that was deferred and never overwritten (e.g. a
@@ -4565,23 +4591,32 @@ public:
 
         gl()->useProgram(0);
         m_compositorContext->m_lastProgram = 0;
-        m_compositorContext->m_target.reset();
+        if (m_pass.target) {
+            gl()->disable(GL_SCISSOR_TEST);
+            m_compositorContext->m_target.reset();
+        }
     }
 
     virtual void clearColor(const Unit::Color& clr) override
     {
-        if (m_commands) {
-            m_recording->record(GLOperation::Clear, {}, m_state.back(), nullptr,
-                                nullptr, 0, *m_commands, clr);
+        if (m_recording) {
+            m_recording->record(GLOperation::Clear, {}, m_state.back(), clr);
             return;
         }
         const auto& externalTarget = m_pass.target;
-        if (externalTarget && externalTarget.value().preserveContents &&
-            m_fboState.empty()) {
-            auto color = m_state.back().color;
+        if (externalTarget && m_fboState.empty()) {
+            if (!externalTarget.value().preserveContents) {
+                gl()->clearColor(0, 0, 0, 0);
+                gl()->clear(GL_COLOR_BUFFER_BIT);
+            }
+            // The background covers the physical view, including when the
+            // document has scrolled. Apply its host transform and modulation.
+            save();
+            m_state.back().matrix = SkMatrix::I();
+            m_state.back().matrixStaysInRect = true;
             m_state.back().color = clr;
             drawRect(Unit::Rect(0, 0, m_pass.width, m_pass.height));
-            m_state.back().color = color;
+            restore();
             return;
         }
         // A clear targeting a bound FBO must happen now (deferral only applies
@@ -4673,7 +4708,7 @@ public:
 
     void updateBlendMode()
     {
-        if (m_commands) {
+        if (m_recording) {
             return;
         }
         BlendMode blendMode = m_state.back().blendMode;
@@ -4840,9 +4875,8 @@ public:
 
     virtual void punchHole(const Unit::Rect& rt) override
     {
-        if (m_commands) {
-            m_recording->record(GLOperation::Hole, rt, m_state.back(), nullptr,
-                                m_masks, m_maskCount, *m_commands);
+        if (m_recording) {
+            m_recording->record(GLOperation::Hole, rt, m_state.back());
             return;
         }
         save();
@@ -4861,9 +4895,8 @@ public:
 
     virtual void drawRect(const Unit::Rect& rt) override
     {
-        if (m_commands) {
-            m_recording->record(GLOperation::Rect, rt, m_state.back(), nullptr,
-                                m_masks, m_maskCount, *m_commands);
+        if (m_recording) {
+            m_recording->record(GLOperation::Rect, rt, m_state.back());
             return;
         }
         INSTALL_PROFILE_TIMER("CompositorGL::drawRect");
@@ -5029,10 +5062,14 @@ public:
             fbHeight = fbo.textureSize.height();
         }
         // Window coordinates, the space gl_FragCoord is in.
-        float nx0 = std::min(position[0], position[4]);
-        float nx1 = std::max(position[0], position[4]);
-        float ny0 = std::min(position[1], position[3]);
-        float ny1 = std::max(position[1], position[3]);
+        float nx0 =
+            std::min({ position[0], position[2], position[4], position[6] });
+        float nx1 =
+            std::max({ position[0], position[2], position[4], position[6] });
+        float ny0 =
+            std::min({ position[1], position[3], position[5], position[7] });
+        float ny1 =
+            std::max({ position[1], position[3], position[5], position[7] });
         int x0 = std::max(0, (int)floor(vx + (nx0 + 1) * vw / 2));
         int x1 = std::min(fbWidth, (int)ceil(vx + (nx1 + 1) * vw / 2));
         int y0 = std::max(0, (int)floor(vy + (ny0 + 1) * vh / 2));
@@ -5965,7 +6002,7 @@ public:
         }
         const float x0 = std::floor((region.x() - dst.x()) * sx);
         const float y0 = std::floor((region.y() - dst.y()) * sy);
-        const float maxSize = g_maxTextureSize;
+        const float maxSize = m_compositorContext->m_maxTextureSize;
         const float x1 =
             std::min(std::ceil((region.maxX() - dst.x()) * sx), x0 + maxSize);
         const float y1 =
@@ -6574,7 +6611,7 @@ public:
     {
         STARFISH_ASSERT(m_maskCount < maxMaskSurfaces);
         m_masks[m_maskCount++] = {
-            static_cast<CanvasSurfaceGL*>(maskSurface)->layer(), drawToMask,
+            &static_cast<CanvasSurfaceGL*>(maskSurface)->layer(), drawToMask,
             maskWidth, maskHeight
         };
     }
@@ -6587,9 +6624,10 @@ public:
     virtual void drawSurface(CanvasSurface* cs, const Unit::Rect& dst) override
     {
         auto& layer = static_cast<CanvasSurfaceGL*>(cs)->layer();
-        if (m_commands) {
-            m_recording->record(GLOperation::Surface, dst, m_state.back(),
-                                &layer, m_masks, m_maskCount, *m_commands);
+        if (m_recording) {
+            m_recording->recordSurface(
+                dst, m_state.back(), layer, m_masks, m_maskCount,
+                m_recordingRenderer->compositorCommandCallbacks());
         } else {
             drawLayer(&layer, dst);
         }
@@ -6737,7 +6775,7 @@ public:
                     if (!visibleArea.isEmpty()) {
                         // Try to get mask texture from cache first
                         GLenum maskFormat = GL_RGBA;
-                        if (g_isOpenGLES3) {
+                        if (m_compositorContext->m_useSingleChannelMasks) {
                             maskFormat = GL_RED;
                         }
                         GLuint cachedMaskTexture =
@@ -6782,7 +6820,7 @@ public:
                             // Get the mask texture from FBO
                             maskFBO = popFBOContext(false);
 
-                            if (g_isOpenGLES3) {
+                            if (maskFormat == GL_RED) {
                                 // Set texture swizzle so that reading alpha
                                 // channel returns red channel value
                                 gl()->bindTexture(GL_TEXTURE_2D,
@@ -6823,7 +6861,7 @@ public:
                 int secondCount = 0;
                 for (size_t maskIndex = 0; maskIndex < m_maskCount;
                      maskIndex++) {
-                    auto* maskSurface = &m_masks[maskIndex].surface;
+                    auto* maskSurface = m_masks[maskIndex].surface;
                     const SkMatrix& maskMatrix = m_masks[maskIndex].drawToMask;
                     float maskWidth = m_masks[maskIndex].width;
                     float maskHeight = m_masks[maskIndex].height;
@@ -7039,7 +7077,11 @@ public:
         }
 
         if (scissorClippingEnabled) {
-            gl()->disable(GL_SCISSOR_TEST);
+            if (m_pass.target && m_fboState.empty()) {
+                setTargetScissor();
+            } else {
+                gl()->disable(GL_SCISSOR_TEST);
+            }
         }
     }
 
@@ -7480,6 +7522,9 @@ public:
             checkError(gl());
         }
 
+        if (m_pass.target) {
+            m_compositorContext->updateHostColor();
+        }
         newFBOState.viewport = viewport;
         gl()->viewport(viewport.x(), viewport.y(), viewport.width(),
                        viewport.height());
@@ -7572,7 +7617,7 @@ protected:
 
     friend class RecordedGLFrame;
     std::unique_ptr<RecordedGLFrame> m_recording;
-    const CompositorCommandCallbacks* m_commands;
+    Optional<Renderer*> m_recordingRenderer;
 
     Clipper2Lib::PathD m_abbreviatedPath;
     std::vector<CompositorImplGLState::PathCommand> m_pathCommands;
@@ -7587,38 +7632,37 @@ protected:
     Unit::Color m_pendingClearColor;
 };
 
-void RecordedGLFrame::replay() const
+void RecordedGLFrame::replay(std::vector<Compositor::FilterOperation>&& filters)
 {
-    std::map<unsigned, unsigned> names;
-    for (const auto& texture : m_textures) {
-        if (!texture.second || !(names[texture.first] = texture.second())) {
+    for (auto& entry : m_textures) {
+        auto& texture = entry.second;
+        if (!texture.import || !(texture.name = texture.import())) {
             return;
         }
     }
-    auto layers = m_layers;
-    for (auto& layer : layers) {
+    for (auto& layer : m_layers) {
         for (auto& fragment : layer.m_textureFragments) {
             if (fragment.textureID) {
-                fragment.textureID = names.at(fragment.textureID);
+                fragment.textureID = m_textures.at(fragment.textureID).name;
             }
         }
     }
     m_pass.api->bindFramebuffer(GL_FRAMEBUFFER,
                                 m_pass.target.value().framebuffer);
     CompositorContextGL context(m_pass.api);
+    // Scratch targets belong to this context even when layer textures were
+    // prepared in a different GL version or share group.
+    m_pass.api->getIntegerv(GL_MAX_TEXTURE_SIZE, &context.m_maxTextureSize);
+    context.m_useSingleChannelMasks = currentGLMajorVersion(m_pass.api) >= 3;
     context.initializeBuffers();
     CompositorImplGL output(m_pass, &context);
-    output.m_filterOperations = m_filters;
-    for (const auto& draw : m_draws) {
-        output.m_state.back() = draw.state;
+    output.m_filterOperations = std::move(filters);
+    for (auto& draw : m_draws) {
+        output.m_state.back() = std::move(draw.state);
         output.updateBlendMode();
-        const auto& target = m_pass.target.value();
-        m_pass.api->enable(GL_SCISSOR_TEST);
-        m_pass.api->scissor(target.clipX, target.clipY, target.clipWidth,
-                            target.clipHeight);
         output.m_maskCount = 0;
         for (const auto& mask : draw.masks) {
-            output.m_masks[output.m_maskCount++] = { layers[mask.layer],
+            output.m_masks[output.m_maskCount++] = { &m_layers[mask.layer],
                                                      mask.matrix, mask.width,
                                                      mask.height };
         }
@@ -7633,7 +7677,7 @@ void RecordedGLFrame::replay() const
             output.punchHole(draw.rect);
             break;
         case GLOperation::Surface:
-            output.drawLayer(&layers[draw.layer], draw.rect);
+            output.drawLayer(&m_layers[draw.layer], draw.rect);
             break;
         }
     }
@@ -7651,10 +7695,10 @@ Compositor* CompositorFactory::create3dGl(WebView* webView,
                  webView->glCompositorScale(),
                  renderer->screenMatrix(),
                  renderer->externalGLRenderTarget() };
-    auto& commands = renderer->compositorCommandCallbacks();
-    return new CompositorImplGL(pass, static_cast<CompositorContextGL*>(ctx),
-                                commands.submit && pass.target ? &commands
-                                                               : nullptr);
+    return new CompositorImplGL(
+        pass, static_cast<CompositorContextGL*>(ctx),
+        renderer->recordsCompositorCommands() && pass.target ? renderer
+                                                             : nullptr);
 }
 
 Compositor* CompositorFactory::create2dGl(WebView* webView,

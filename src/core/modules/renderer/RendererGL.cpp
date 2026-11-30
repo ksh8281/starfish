@@ -122,6 +122,11 @@ public:
     virtual bool captureScreenshotRGBA(std::vector<uint8_t>& outRGBA,
                                        uint32_t& outW, uint32_t& outH) override
     {
+        // The recorded frame lives in a consumer-owned framebuffer which may
+        // be in a different share group. Producer readback cannot capture it.
+        if (recordsCompositorCommands()) {
+            return false;
+        }
         // GL enum literals (stable values; GLTypes.h has no GL constants).
         const int kGL_RGBA = 0x1908;
         const int kGL_UNSIGNED_BYTE = 0x1401;
@@ -198,14 +203,17 @@ public:
             }
             setExternalGLRenderTarget(target);
             constexpr GLenum framebufferTarget = 0x8D40; // GL_FRAMEBUFFER
-            if (!compositorCommandCallbacks().submit) {
+            if (!recordsCompositorCommands()) {
                 gl()->bindFramebuffer(framebufferTarget, target.framebuffer);
             }
         }
 
         m_compositorContext->willRendering();
 
-        RenderResult ret = Renderer::rendering();
+        // With recorded commands a paint-only frame is uploaded and replayed
+        // below, after the page finishes painting.
+        const bool recorded = recordsCompositorCommands();
+        RenderResult ret = recorded ? renderFrame({}) : Renderer::rendering();
         if (ret.didPaintingOrCompositing) {
             if (webView()->didCompositeBefore()) {
             } else {
@@ -221,6 +229,9 @@ public:
                                Unit::Rect(0, 0, width(), height()));
                 delete c;
                 webView()->mutableScreenInfo().devicePixelRatio = oldDPR;
+            }
+            if (recorded && m_renderingFinishedCallback) {
+                m_renderingFinishedCallback(ret);
             }
             m_compositorContext->didRendering();
             swapBuffers();

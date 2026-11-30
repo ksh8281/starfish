@@ -142,7 +142,7 @@ void Renderer::clearNativeHandlers()
     m_renderingPrepareCallback = nullptr;
     m_renderingFinishedCallback = nullptr;
     m_glRenderTargetCallbacks = {};
-    m_compositorCommandCallbacks = {};
+    m_compositorCommandCallbacks.reset();
     m_softwareRenderTargetCallbacks = {};
 
     m_showSoftwareKeyboardIfPossibleCallback = nullptr;
@@ -520,6 +520,12 @@ void Renderer::scheduleNextFrame(unsigned delayMs)
 RenderResult Renderer::rendering()
 {
 #ifdef STARFISH_ENABLE_TEST
+{
+    return renderFrame(m_renderingFinishedCallback);
+}
+
+RenderResult Renderer::renderFrame(
+    const std::function<void(const RenderResult&)>& onPainted)
     g_renderingCount++;
 #endif
     if (UNLIKELY(!canRendering())) {
@@ -527,8 +533,8 @@ RenderResult Renderer::rendering()
     }
 
     auto renderResult = webView()->rendering();
-    if (renderResult.didPaintingOrCompositing && m_renderingFinishedCallback) {
-        m_renderingFinishedCallback(renderResult);
+    if (renderResult.didPaintingOrCompositing && onPainted) {
+        onPainted(renderResult);
     }
     if (m_setNeedsRenderingCallback) {
         if (webView()->needsContinuousRendering()) {

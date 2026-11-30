@@ -20,8 +20,6 @@
 #include "StarfishConfig.h"
 #if !defined(STARFISH_HEADLESS)
 #include "platform/canvas/CairoRecording.h"
-#endif
-#if !defined(STARFISH_HEADLESS)
 
 #include "Starfish.h"
 
@@ -67,8 +65,9 @@ public:
         , m_shouldDestroySurface(true)
         , m_maskCount(0)
     {
-        cairo_scale(m_canvas, view->screenInfo().devicePixelRatio,
-                    view->screenInfo().devicePixelRatio);
+        cairo_surface_set_device_scale(m_surface,
+                                       view->screenInfo().devicePixelRatio,
+                                       view->screenInfo().devicePixelRatio);
         m_opacityVector.push_back(1);
         cairo_set_antialias(m_canvas, CAIRO_ANTIALIAS_FAST);
         save();

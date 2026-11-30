@@ -367,7 +367,8 @@ public:
         const Starfish::CompositorCommandCallbacks& callbacks)
     {
         ThreadedCallHelper::Instance()->PostTaskToLWEMainThreadSync([&]() {
-            m_webView->renderer()->compositorCommandCallbacks() = callbacks;
+            m_webView->renderer()->registerCompositorCommandCallbacks(
+                callbacks);
         });
     }
 

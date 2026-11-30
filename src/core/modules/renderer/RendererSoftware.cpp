@@ -104,24 +104,33 @@ public:
         }
         if (!target.pixels || target.width < width() ||
             target.height < height() || target.stride < size_t(width()) * 4 ||
-            target.stride > UINT32_MAX) {
+            target.stride > INT_MAX || target.stride % sizeof(uint32_t)) {
             m_softwareRenderTargetCallbacks.release(false);
             return RenderResult();
         }
         updateDrawingBufferAddress(target.pixels, target.stride);
-        auto& submit = compositorCommandCallbacks().submit;
-        if (submit) {
-            cairo_rectangle_t bounds{ 0, 0, double(width()), double(height()) };
-            m_recording = cairo_recording_surface_create(
-                CAIRO_CONTENT_COLOR_ALPHA, &bounds);
-        }
-        auto result = Renderer::rendering();
-        if (m_recording) {
-            if (result.didPaintingOrCompositing) {
-                const auto damage = result.updateRect;
-                cairo_surface_t* recording = m_recording;
-                const int w = width(), h = height();
-                submit([recording, target, damage, w, h] {
+        auto result = recordsCompositorCommands() ? renderRecordedFrame(target)
+                                                  : Renderer::rendering();
+        m_softwareRenderTargetCallbacks.release(
+            result.didPaintingOrCompositing);
+        m_internalBuffer = nullptr;
+        return result;
+    }
+
+    RenderResult renderRecordedFrame(const SoftwareRenderTarget& target)
+    {
+        const int w = width(), h = height();
+        cairo_rectangle_t bounds{ 0, 0, double(w), double(h) };
+        auto* recording =
+            cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, &bounds);
+        m_recording = recording;
+        auto result = renderFrame([&](const RenderResult& painted) {
+            // The compositor uses a device scale, while damage and the
+            // acquired target are both in device pixels.
+            cairo_surface_set_device_scale(recording, 1, 1);
+            const auto damage = painted.updateRect;
+            compositorCommandCallbacks().submit(
+                [recording, target, damage, w, h] {
                     cairo_surface_t* destination =
                         cairo_image_surface_create_for_data(
                             static_cast<unsigned char*>(target.pixels),
@@ -134,23 +143,23 @@ public:
                     cairo_set_source_surface(cr, recording, 0, 0);
                     cairo_paint(cr);
                     cairo_destroy(cr);
+                    cairo_surface_flush(destination);
                     cairo_surface_destroy(destination);
                 });
+            if (m_renderingFinishedCallback) {
+                m_renderingFinishedCallback(painted);
             }
-            cairo_surface_destroy(m_recording);
-            m_recording = nullptr;
-        }
-        m_softwareRenderTargetCallbacks.release(
-            result.didPaintingOrCompositing);
-        m_internalBuffer = nullptr;
+        });
+        m_recording.reset();
+        cairo_surface_destroy(recording);
         return result;
     }
 
     virtual Canvas* preparePainting() override
     {
         if (m_recording) {
-            return createCairoRecordingCanvas(webView(), m_recording, width(),
-                                              height());
+            return createCairoRecordingCanvas(webView(), m_recording.value(),
+                                              width(), height());
         }
 #ifdef STARFISH_ENABLE_TEST
         {
@@ -180,8 +189,8 @@ public:
     virtual Compositor* prepareCompositor() override
     {
         if (m_recording) {
-            return createCairoRecordingCompositor(webView(), m_recording,
-                                                  width(), height());
+            return createCairoRecordingCompositor(
+                webView(), m_recording.value(), width(), height());
         }
 #ifdef STARFISH_ENABLE_TEST
         {
@@ -210,7 +219,7 @@ public:
     uint32_t m_width;
     uint32_t m_height;
     void* m_internalBuffer;
-    cairo_surface_t* m_recording = nullptr;
+    Optional<cairo_surface_t*> m_recording;
     size_t m_stride;
 };
 
