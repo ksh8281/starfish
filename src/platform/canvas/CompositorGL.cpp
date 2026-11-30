@@ -1042,17 +1042,20 @@ public:
         std::unique_ptr<std::pair<ClipPathCacheKey, Clipper2Lib::PathsD>>>
         m_clipPathCache;
 
-    Renderer* m_renderer;
+    GL* m_gl;
+    size_t m_screenPixels = 0;
+    Optional<GLRenderTarget> m_target;
+    bool m_needsSync = false;
     // Fence after the last composited frame. Work that would race with that
     // frame waits on it only when it is about to touch shared resources,
     // instead of every frame start stalling until the GPU is idle.
     GLsync m_lastFrameFence = nullptr;
 
-    CompositorContextGL(Renderer* renderer)
+    explicit CompositorContextGL(GL* api)
     {
         STARFISH_LOG_INFO("CompositorContextGL::CompositorContextGL");
 
-        m_renderer = renderer;
+        m_gl = api;
         clearGLProgramVariables();
 
         m_texIdxBuffer = m_texTexPosBuffer = 0;
@@ -1065,7 +1068,18 @@ public:
 
     GL* gl()
     {
-        return m_renderer->gl();
+        return m_gl;
+    }
+
+    void initializeBuffers()
+    {
+        gl()->enable(GL_BLEND);
+        gl()->blendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        gl()->activeTexture(GL_TEXTURE0);
+
+        gl()->genBuffers(1, &m_texTexPosBuffer);
+        gl()->genBuffers(1, &m_texIdxBuffer);
+        gl()->genBuffers(1, &m_polygonPosBuffer);
     }
 
     void updateHostColor(GLuint program = 0)
@@ -1084,7 +1098,7 @@ public:
         }
         GLint framebuffer = 0;
         gl()->getIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
-        const auto& target = m_renderer->externalGLRenderTarget();
+        const auto& target = m_target;
         if (target &&
             static_cast<unsigned>(framebuffer) == target.value().framebuffer) {
             gl()->uniform3fv(location, 1, target.value().color);
@@ -1207,6 +1221,7 @@ public:
 
         cleanUpTextureCache();
         cleanUpFBOCache();
+        cleanUpMaskTextureCache();
         cleanUpGLPrograms();
 
         if (m_lastFrameFence) {
@@ -1396,7 +1411,7 @@ public:
     // filterBudget() alone.
     size_t cacheBudget()
     {
-        return m_renderer->width() * m_renderer->height();
+        return m_screenPixels;
     }
 
     // The pixels the filter results may hold, and the most one filter pass
@@ -1601,8 +1616,8 @@ public:
         key.format = format;
 
         size_t textureBytes = width * height * (format == GL_RED ? 1 : 4);
-        size_t maxCacheBytes = m_renderer->width() * m_renderer->height() *
-                               kMaxMaskTextureCacheBytesMultiplier;
+        size_t maxCacheBytes =
+            m_screenPixels * kMaxMaskTextureCacheBytesMultiplier;
 
         while (m_maskTextureCacheBytes + textureBytes > maxCacheBytes &&
                !m_maskTextureCacheOrder.empty()) {
@@ -1678,6 +1693,13 @@ public:
         m_lastProgram = 0;
     }
 
+    bool takeNeedsSync() override
+    {
+        bool needed = m_needsSync;
+        m_needsSync = false;
+        return needed;
+    }
+
     virtual void didRendering() override
     {
         cleanUpTextureCache();
@@ -1692,7 +1714,7 @@ public:
 #if defined(STARFISH_TIZEN_MAJOR_VERSION) && STARFISH_TIZEN_MAJOR_VERSION >= 9
             // Without sync objects the embedder's per-frame wait is the only
             // thing keeping WebGL from overwriting what this frame samples.
-            m_renderer->mayNeedsSync();
+            m_needsSync = true;
 #endif
         }
     }
@@ -3086,7 +3108,8 @@ void setupDebugCallback(GL* gl)
 CompositorContext* CompositorFactory::initCompositorContextGl(
     Renderer* renderer)
 {
-    CompositorContextGL* compositorContext = new CompositorContextGL(renderer);
+    CompositorContextGL* compositorContext =
+        new CompositorContextGL(renderer->gl());
     GL* gl = renderer->gl();
 
     if (g_needsCheckCompatibility) {
@@ -3181,13 +3204,7 @@ CompositorContext* CompositorFactory::initCompositorContextGl(
         checkError(gl);
     }
 
-    gl->enable(GL_BLEND);
-    gl->blendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    gl->activeTexture(GL_TEXTURE0);
-
-    gl->genBuffers(1, &compositorContext->m_texTexPosBuffer);
-    gl->genBuffers(1, &compositorContext->m_texIdxBuffer);
-    gl->genBuffers(1, &compositorContext->m_polygonPosBuffer);
+    compositorContext->initializeBuffers();
 
     return compositorContext;
 }
@@ -3214,7 +3231,22 @@ struct CanvasSurfaceGLListEntry {
 // Keep TLS trivially destructible so it does not pin the implementation DSO.
 static thread_local CanvasSurfaceGLList* g_canvasSurfaces;
 
-class CanvasSurfaceGL : public CanvasSurface {
+struct CompositeLayerGL {
+    size_t m_bufferWidth = 0;
+    size_t m_bufferHeight = 0;
+    bool m_isEGLImageExternal = false;
+    bool m_isEGLBufferOwner = false;
+    bool flipY = false;
+    uintptr_t nativeImage = 0;
+    uint64_t m_contentVersion = 0;
+    size_t m_wTextureCount;
+    size_t m_hTextureCount;
+    size_t m_textureTileSize;
+    std::vector<CanvasSurfaceTextureInfo::CanvasSurfaceTextureInfoFragment>
+        m_textureFragments;
+};
+
+class CanvasSurfaceGL : public CanvasSurface, private CompositeLayerGL {
 public:
     void* operator new(size_t size);
     void clearNativeResources();
@@ -4156,26 +4188,23 @@ public:
 
 protected:
     friend class CompositorImplGL;
+    CompositeLayerGL& layer()
+    {
+        flipY = isFlipYNeeded();
+#if defined(STARFISH_TIZEN) || \
+    (defined(STARFISH_ANDROID) && defined(USE_EGLIMAGE_EXT_ANDROID))
+        nativeImage = reinterpret_cast<uintptr_t>(m_eglImage);
+#endif
+        return *this;
+    }
     Optional<Renderer*> m_renderer;
     CanvasSurfaceGLListEntry* m_surfaceEntry;
     unsigned char* m_buffer;
     size_t m_width;
     size_t m_height;
-    size_t m_bufferWidth;
-    size_t m_bufferHeight;
     size_t m_bufferStride;
     float m_lastDevicePixelRatio;
-    size_t m_wTextureCount;
-    size_t m_hTextureCount;
-    size_t m_textureTileSize;
-    std::vector<CanvasSurfaceTextureInfo::CanvasSurfaceTextureInfoFragment>
-        m_textureFragments;
-
     bool m_isFrameBuffer{ false };
-    bool m_isEGLImageExternal;
-    bool m_isEGLBufferOwner;
-    // Changes with what the textures hold; keys the filter results.
-    uint64_t m_contentVersion{ 0 };
 #if defined(STARFISH_TIZEN) && defined(STARFISH_SHELL_EFL) && \
     defined(STARFISH_GLIB_CAIRO_GL)
     tbm_surface_h m_tbmSurface;
@@ -4247,18 +4276,111 @@ void CanvasSurfaceFactory::detachGLSurfaces(Renderer* renderer)
     CanvasSurfaceGL::detachSurfacesForRenderer(renderer);
 }
 
+struct GLPass {
+    GL* api;
+    size_t width;
+    size_t height;
+    float pixelRatio;
+    float scale;
+    TransformationMatrix matrix;
+    Optional<GLRenderTarget> target;
+};
+
+struct LayerMask {
+    CompositeLayerGL surface;
+    SkMatrix drawToMask;
+    float width, height;
+};
+
+enum class GLOperation { Clear, Rect, Hole, Surface };
+
+// Owns everything the consumer reads. The engine's GC, WebView and painting
+// surfaces can only be accessed while preparing the layer descriptors.
+class RecordedGLFrame {
+public:
+    explicit RecordedGLFrame(const GLPass& pass)
+        : m_pass(pass)
+    {
+    }
+
+    void record(GLOperation op, const Unit::Rect& rect,
+                const CompositorImplGLState& state, CompositeLayerGL* layer,
+                const LayerMask* masks, size_t count,
+                const CompositorCommandCallbacks& callbacks,
+                Unit::Color color = {})
+    {
+        Draw draw{ op, rect, color, state, {}, {} };
+        if (layer) {
+            draw.layer = snapshot(*layer, callbacks);
+        }
+        for (size_t i = 0; i < count; ++i) {
+            draw.masks.push_back({ snapshot(masks[i].surface, callbacks),
+                                   masks[i].drawToMask, masks[i].width,
+                                   masks[i].height });
+        }
+        m_draws.push_back(std::move(draw));
+    }
+
+    void submit(const CompositorCommandCallbacks& callbacks,
+                std::vector<Compositor::FilterOperation> filters)
+    {
+        if (!m_draws.empty()) {
+            m_filters = std::move(filters);
+            callbacks.submit([this] { replay(); });
+        }
+    }
+
+private:
+    struct RecordedMask {
+        size_t layer;
+        SkMatrix matrix;
+        float width, height;
+    };
+    struct Draw {
+        GLOperation operation;
+        Unit::Rect rect;
+        Unit::Color color;
+        CompositorImplGLState state;
+        size_t layer;
+        std::vector<RecordedMask> masks;
+    };
+
+    size_t snapshot(const CompositeLayerGL& source,
+                    const CompositorCommandCallbacks& callbacks)
+    {
+        m_layers.push_back(source);
+        for (const auto& fragment : source.m_textureFragments) {
+            unsigned id = fragment.textureID;
+            if (id && !m_textures.count(id)) {
+                m_textures.emplace(
+                    id, callbacks.prepareTexture(id, source.m_isEGLImageExternal
+                                                         ? source.nativeImage
+                                                         : 0));
+            }
+        }
+        return m_layers.size() - 1;
+    }
+
+    void replay() const;
+
+    GLPass m_pass;
+    std::vector<Draw> m_draws;
+    std::vector<CompositeLayerGL> m_layers;
+    std::map<unsigned, std::function<unsigned()>> m_textures;
+    std::vector<Compositor::FilterOperation> m_filters;
+};
+
 class CompositorImplGL : public Compositor {
 public:
     GL* gl()
     {
-        return m_webView->renderer()->gl();
+        return m_pass.api;
     }
 
     void applyDevicePixelRatio()
     {
-        m_state.back().matrix.preScale(
-            m_webView->screenInfo().devicePixelRatio * m_globalScale,
-            m_webView->screenInfo().devicePixelRatio * m_globalScale);
+        m_state.back().matrix.preScale(m_pass.pixelRatio * m_globalScale,
+                                       m_pass.pixelRatio * m_globalScale);
     }
 
     void setViewport()
@@ -4279,8 +4401,7 @@ public:
 
     void scissor(float x, float y, float width, float height)
     {
-        const auto& externalTarget =
-            m_webView->renderer()->externalGLRenderTarget();
+        const auto& externalTarget = m_pass.target;
         if (externalTarget && m_fboState.empty()) {
             const auto& target = externalTarget.value();
             SkPoint corners[4] = { { x, y },
@@ -4366,30 +4487,33 @@ public:
         mapPointsByMatrix(x, y, m_screenMatrix);
     }
 
-    CompositorImplGL(WebView* webView, CompositorContext* compositorContext)
+    CompositorImplGL(const GLPass& pass, CompositorContextGL* context,
+                     const CompositorCommandCallbacks* commands = nullptr)
+        : m_pass(pass)
+        , m_recording(commands ? new RecordedGLFrame(pass) : nullptr)
+        , m_commands(commands)
     {
-        // LongTaskFinder t("CompositorImplGL::CompositorImplGL", 1);
-        webView->renderer()->makeCurrent();
-
         m_seenFBOUsage = false;
         m_gotBaseFBORBOId = false;
         m_pendingClear = false;
         m_baseFBOId = 0;
         m_baseRBOId = 0;
-        m_webView = webView;
         m_maskCount = 0;
-        m_globalScale = m_webView->glCompositorScale();
-        m_screenWidth = m_webView->renderer()->width();
-        m_screenHeight = m_webView->renderer()->height();
-        const auto& externalTarget =
-            m_webView->renderer()->externalGLRenderTarget();
+        m_globalScale = m_pass.scale;
+        m_screenWidth = m_pass.width;
+        m_screenHeight = m_pass.height;
+        const auto& externalTarget = m_pass.target;
         if (externalTarget) {
             m_screenWidth = externalTarget.value().width;
             m_screenHeight = externalTarget.value().height;
         }
-        m_compositorContext = (CompositorContextGL*)compositorContext;
-        m_compositorContext->m_frame++;
-        TransformationMatrix m = m_webView->renderer()->screenMatrix();
+        m_compositorContext = context;
+        if (!m_commands) {
+            context->m_screenPixels = pass.width * pass.height;
+            context->m_target = pass.target;
+            context->m_frame++;
+        }
+        TransformationMatrix m = m_pass.matrix;
         m_screenMatrix.setAll(m.scaleX, m.skewX, m.translateX, m.skewY,
                               m.scaleY, m.translateY, m.perspectiveX,
                               m.perspectiveY, m.perspectiveScale);
@@ -4400,10 +4524,11 @@ public:
                 target.matrix[3], target.matrix[4], target.matrix[5],
                 target.matrix[6], target.matrix[7], target.matrix[8]);
         }
-        setViewport();
-
-        gl()->disable(GL_CULL_FACE);
-        gl()->disable(GL_DEPTH_TEST);
+        if (!m_commands) {
+            setViewport();
+            gl()->disable(GL_CULL_FACE);
+            gl()->disable(GL_DEPTH_TEST);
+        }
 
         m_state.reserve(32);
         m_state.push_back(CompositorImplGLState());
@@ -4412,14 +4537,17 @@ public:
         lastState.matrix = SkMatrix::I();
         lastState.opacity = externalTarget ? externalTarget.value().opacity : 1;
         lastState.blendMode = BlendMode::Normal;
-        lastState.clipRect = Unit::Rect(0, 0, m_webView->renderer()->width(),
-                                        m_webView->renderer()->height());
+        lastState.clipRect = Unit::Rect(0, 0, m_pass.width, m_pass.height);
 
         applyDevicePixelRatio();
     }
 
     ~CompositorImplGL()
     {
+        if (m_commands) {
+            m_recording->submit(*m_commands, std::move(m_filterOperations));
+            return;
+        }
         // Commit any clear that was deferred and never overwritten (e.g. a
         // blank frame), so the screen is still cleared at pass end.
         flushPendingClear();
@@ -4437,18 +4565,22 @@ public:
 
         gl()->useProgram(0);
         m_compositorContext->m_lastProgram = 0;
+        m_compositorContext->m_target.reset();
     }
 
     virtual void clearColor(const Unit::Color& clr) override
     {
-        const auto& externalTarget =
-            m_webView->renderer()->externalGLRenderTarget();
+        if (m_commands) {
+            m_recording->record(GLOperation::Clear, {}, m_state.back(), nullptr,
+                                nullptr, 0, *m_commands, clr);
+            return;
+        }
+        const auto& externalTarget = m_pass.target;
         if (externalTarget && externalTarget.value().preserveContents &&
             m_fboState.empty()) {
             auto color = m_state.back().color;
             m_state.back().color = clr;
-            drawRect(Unit::Rect(0, 0, m_webView->renderer()->width(),
-                                m_webView->renderer()->height()));
+            drawRect(Unit::Rect(0, 0, m_pass.width, m_pass.height));
             m_state.back().color = color;
             return;
         }
@@ -4541,6 +4673,9 @@ public:
 
     void updateBlendMode()
     {
+        if (m_commands) {
+            return;
+        }
         BlendMode blendMode = m_state.back().blendMode;
 
         GLenum srcFactor = GL_ONE, dstFactor = GL_ONE_MINUS_SRC_ALPHA;
@@ -4705,6 +4840,11 @@ public:
 
     virtual void punchHole(const Unit::Rect& rt) override
     {
+        if (m_commands) {
+            m_recording->record(GLOperation::Hole, rt, m_state.back(), nullptr,
+                                m_masks, m_maskCount, *m_commands);
+            return;
+        }
         save();
         setFillColor(Unit::Color(0, 0, 0, 0));
         auto& lastState = m_state.back();
@@ -4721,6 +4861,11 @@ public:
 
     virtual void drawRect(const Unit::Rect& rt) override
     {
+        if (m_commands) {
+            m_recording->record(GLOperation::Rect, rt, m_state.back(), nullptr,
+                                m_masks, m_maskCount, *m_commands);
+            return;
+        }
         INSTALL_PROFILE_TIMER("CompositorGL::drawRect");
         auto& lastState = m_state.back();
         auto currentColor = lastState.color;
@@ -4797,20 +4942,9 @@ public:
                 emitPendingClear();
             }
 
-            float minX = drawRect.x();
-            float minY = drawRect.y();
-            float maxX = drawRect.maxX();
-            float maxY = drawRect.maxY();
-
-            mapLogicalScreenPointsToScreen(minX, minY);
-            mapLogicalScreenPointsToScreen(maxX, maxY);
-
-            float hw = 2.f / screenWidth();
-            float hh = -2.f / screenHeight();
-            float position[8] = {
-                minX * hw - 1, minY * hh + 1, minX * hw - 1, maxY * hh + 1,
-                maxX * hw - 1, minY * hh + 1, maxX * hw - 1, maxY * hh + 1,
-            };
+            float position[8];
+            computeTexturePosition(drawRect, SkMatrix::I(), m_screenMatrix,
+                                   screenWidth(), screenHeight(), position);
 
             if (lastState.blendMode == BlendMode::Overlay) {
                 drawRectOverlay(position, currentColor, lastState.opacity);
@@ -4838,22 +4972,10 @@ public:
                     m_compositorContext->rectProgram();
 
                     auto drawRect = toRect(result[0]);
-                    float minX = drawRect.x();
-                    float minY = drawRect.y();
-                    float maxX = drawRect.maxX();
-                    float maxY = drawRect.maxY();
-
-                    mapLogicalScreenPointsToScreen(minX, minY);
-                    mapLogicalScreenPointsToScreen(maxX, maxY);
-
-                    float hw = 2.f / screenWidth();
-                    float hh = -2.f / screenHeight();
-                    float position[] = {
-                        minX * hw - 1, minY * hh + 1, // V1
-                        minX * hw - 1, maxY * hh + 1, // V2
-                        maxX * hw - 1, minY * hh + 1, // V3
-                        maxX * hw - 1, maxY * hh + 1, // V4
-                    };
+                    float position[8];
+                    computeTexturePosition(drawRect, SkMatrix::I(),
+                                           m_screenMatrix, screenWidth(),
+                                           screenHeight(), position);
 
                     if (lastState.blendMode == BlendMode::Overlay) {
                         drawRectOverlay(position, currentColor,
@@ -5581,6 +5703,8 @@ public:
     }
 
     struct FBOState {
+        bool restoreScissor = false;
+        GLint scissor[4] = {};
         GLuint fboId = 0;
         GLuint fboTex = 0;
         LayoutRect viewport;
@@ -5695,7 +5819,7 @@ public:
     // Draws a texture through the color functions in the filter state, in
     // the draw itself (see drawsColorFunctions()): each takes a pixel to a
     // pixel, so every texture (and tile) goes on its own.
-    void drawColorFilteredTexture(CanvasSurfaceGL* cs, float position[8],
+    void drawColorFilteredTexture(CompositeLayerGL* cs, float position[8],
                                   GLuint textureID, GLenum textureKind)
     {
         auto& state = m_state.back();
@@ -5706,10 +5830,10 @@ public:
         // The target's blending is already set.
         if (textureKind != GL_TEXTURE_2D &&
             (!g_isOpenGLES3 || !cs->m_isEGLBufferOwner)) {
-            m_webView->renderer()->mayNeedsSync();
+            m_compositorContext->m_needsSync = true;
         }
         drawColorMatrices(textureID, textureKind, position, matrices, count,
-                          state.opacity, cs->isFlipYNeeded());
+                          state.opacity, cs->flipY);
     }
 
     // Whether a surface goes through these color functions in its draw:
@@ -5855,14 +5979,14 @@ public:
     // result of the one before, in sx x sy texels per unit. shadowOnly: the
     // last function is a drop-shadow() and only its shadow, unmoved, is
     // made.
-    FBOState renderFilterRegion(CanvasSurfaceGL* cs, const Unit::Rect& dst,
+    FBOState renderFilterRegion(CompositeLayerGL* cs, const Unit::Rect& dst,
                                 const Compositor::FilterOperation* ops,
                                 size_t count, bool shadowOnly,
                                 const Unit::Rect& region, float sx, float sy)
     {
         const size_t w = std::lround(region.width() * sx);
         const size_t h = std::lround(region.height() * sy);
-        const bool flip = cs->isFlipYNeeded();
+        const bool flip = cs->flipY;
         // Rows of a flipped source run bottom up, and so do the targets'.
         const float dy = flip ? -sy : sy;
         const float sourceX = (dst.x() - region.x()) * sx;
@@ -5879,7 +6003,7 @@ public:
             cs->m_isEGLImageExternal ? externalKind : GL_TEXTURE_2D;
         if (sourceKind != GL_TEXTURE_2D &&
             (!g_isOpenGLES3 || !cs->m_isEGLBufferOwner)) {
-            m_webView->renderer()->mayNeedsSync();
+            m_compositorContext->m_needsSync = true;
         }
 
         static const float fullQuad[] = { -1, -1, -1, 1, 1, -1, 1, 1 };
@@ -5971,7 +6095,7 @@ public:
     // pixels and paint around the surface, so the passes run on targets
     // holding only the part the target can show (plus the blurs' reach),
     // kept per layer until it changes.
-    void drawFilteredSurface(CanvasSurfaceGL* cs, const Unit::Rect& dst)
+    void drawFilteredSurface(CompositeLayerGL* cs, const Unit::Rect& dst)
     {
         // Nothing shows, and the scales below would divide by zero.
         if (dst.isEmpty()) {
@@ -6132,7 +6256,7 @@ public:
     }
 
     void drawTexture(
-        CanvasSurfaceGL* cs, float position[8], GLuint textureID,
+        CompositeLayerGL* cs, float position[8], GLuint textureID,
         GLenum textureKind, GLenum textureBindNumber, size_t textureWidth,
         size_t textureHeight, GLuint maskTextureID, float maskUV[6],
         GLuint secondMasks[SECOND_MASK_COUNT],
@@ -6217,12 +6341,12 @@ public:
             if (a != 1) {
                 gl()->uniform1f(loc.alpha, a);
             }
-            if (UNLIKELY(cs->isFlipYNeeded())) {
+            if (UNLIKELY(cs->flipY)) {
                 cc->bindTexPos(loc.texPos, true);
             }
             gl()->drawArrays(GL_TRIANGLE_STRIP, 0, 4);
             checkError(gl());
-            if (UNLIKELY(cs->isFlipYNeeded())) {
+            if (UNLIKELY(cs->flipY)) {
                 cc->bindTexPos(loc.texPos, false);
             }
             if (a != 1) {
@@ -6239,7 +6363,7 @@ public:
             // writes them again; other external images (video frames) are
             // recycled by their producer, so the embedder still has to sync.
             if (!g_isOpenGLES3 || !cs->m_isEGLBufferOwner) {
-                m_webView->renderer()->mayNeedsSync();
+                m_compositorContext->m_needsSync = true;
             }
             if (enableMask) {
                 m_compositorContext->texShaderProgramEGLImageExternalWithMask();
@@ -6352,14 +6476,14 @@ public:
                                   secondMaskUV);
         }
 
-        if (UNLIKELY(cs->isFlipYNeeded())) {
+        if (UNLIKELY(cs->flipY)) {
             m_compositorContext->bindTexPos(*texPos, true);
         }
 
         gl()->drawArrays(GL_TRIANGLE_STRIP, 0, 4);
         checkError(gl());
 
-        if (UNLIKELY(cs->isFlipYNeeded())) {
+        if (UNLIKELY(cs->flipY)) {
             m_compositorContext->bindTexPos(*texPos, false);
         }
 
@@ -6449,8 +6573,10 @@ public:
                                 float maskHeight) override
     {
         STARFISH_ASSERT(m_maskCount < maxMaskSurfaces);
-        m_masks[m_maskCount++] = { maskSurface, drawToMask, maskWidth,
-                                   maskHeight };
+        m_masks[m_maskCount++] = {
+            static_cast<CanvasSurfaceGL*>(maskSurface)->layer(), drawToMask,
+            maskWidth, maskHeight
+        };
     }
 
     virtual void clearMaskSurfaces() override
@@ -6460,9 +6586,18 @@ public:
 
     virtual void drawSurface(CanvasSurface* cs, const Unit::Rect& dst) override
     {
-        INSTALL_PROFILE_TIMER("CompositorGL::drawSurface");
+        auto& layer = static_cast<CanvasSurfaceGL*>(cs)->layer();
+        if (m_commands) {
+            m_recording->record(GLOperation::Surface, dst, m_state.back(),
+                                &layer, m_masks, m_maskCount, *m_commands);
+        } else {
+            drawLayer(&layer, dst);
+        }
+    }
 
-        CanvasSurfaceGL* csGL = (CanvasSurfaceGL*)cs;
+    void drawLayer(CompositeLayerGL* csGL, const Unit::Rect& dst)
+    {
+        INSTALL_PROFILE_TIMER("CompositorGL::drawSurface");
         auto& textureInfo = csGL->m_textureFragments;
         if (textureInfo.size() == 0) {
             return;
@@ -6491,7 +6626,7 @@ public:
     // Draws the surface's textures onto dst, or instead replacement: one
     // texture made from them, oriented like them.
     void drawSurfaceTextures(
-        CanvasSurfaceGL* csGL, const Unit::Rect& dst,
+        CompositeLayerGL* csGL, const Unit::Rect& dst,
         const CanvasSurfaceTextureInfo::CanvasSurfaceTextureInfoFragment*
             replacement)
     {
@@ -6688,8 +6823,7 @@ public:
                 int secondCount = 0;
                 for (size_t maskIndex = 0; maskIndex < m_maskCount;
                      maskIndex++) {
-                    CanvasSurfaceGL* maskSurface =
-                        (CanvasSurfaceGL*)m_masks[maskIndex].surface;
+                    auto* maskSurface = &m_masks[maskIndex].surface;
                     const SkMatrix& maskMatrix = m_masks[maskIndex].drawToMask;
                     float maskWidth = m_masks[maskIndex].width;
                     float maskHeight = m_masks[maskIndex].height;
@@ -6706,9 +6840,9 @@ public:
                         std::abs(maskMatrix.getScaleY() - 1) < eps &&
                         std::abs(maskMatrix.getSkewX()) < eps &&
                         std::abs(maskMatrix.getSkewY()) < eps &&
-                        std::abs(maskWidth - maskSurface->bufferWidth()) <
+                        std::abs(maskWidth - maskSurface->m_bufferWidth) <
                             0.01f &&
-                        std::abs(maskHeight - maskSurface->bufferHeight()) <
+                        std::abs(maskHeight - maskSurface->m_bufferHeight) <
                             0.01f;
                     GLenum filter = oneToOne ? GL_NEAREST : GL_LINEAR;
                     gl()->texParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
@@ -6727,7 +6861,7 @@ public:
                     float y0 = localDst.y();
                     float w = localDst.width();
                     float h = localDst.height();
-                    if (csGL->isFlipYNeeded()) {
+                    if (csGL->flipY) {
                         y0 += h;
                         h = -h;
                     }
@@ -6783,8 +6917,8 @@ public:
             } else {
                 size_t coveredRowsCount = 0;
                 size_t i = 0;
-                const size_t rows = replacement ? 1 : csGL->hTextureCount();
-                const size_t cols = replacement ? 1 : csGL->wTextureCount();
+                const size_t rows = replacement ? 1 : csGL->m_hTextureCount;
+                const size_t cols = replacement ? 1 : csGL->m_wTextureCount;
                 for (size_t y = 0; y < rows; y++) {
                     size_t coveredColsCount = 0;
                     for (size_t x = 0; x < cols; x++) {
@@ -6861,7 +6995,7 @@ public:
                                         1.f / maskFBO.textureSize.width();
                                     float sy =
                                         1.f / maskFBO.textureSize.height();
-                                    bool flip = csGL->isFlipYNeeded();
+                                    bool flip = csGL->flipY;
                                     const float* origin =
                                         flip ? newDest[1] : newDest[0];
                                     const float* yEnd =
@@ -6896,10 +7030,10 @@ public:
                             }
                         }
                         i++;
-                        coveredColsCount += csGL->textureTileSize();
+                        coveredColsCount += csGL->m_textureTileSize;
                     }
 
-                    coveredRowsCount += csGL->textureTileSize();
+                    coveredRowsCount += csGL->m_textureTileSize;
                 }
             }
         }
@@ -7285,6 +7419,13 @@ public:
         }
 
         FBOState newFBOState;
+        if (m_pass.target) {
+            newFBOState.restoreScissor = gl()->isEnabled(GL_SCISSOR_TEST);
+            if (newFBOState.restoreScissor) {
+                gl()->getIntegerv(GL_SCISSOR_BOX, newFBOState.scissor);
+                gl()->disable(GL_SCISSOR_TEST);
+            }
+        }
         newFBOState.textureFormat = textureFormat;
         newFBOState.textureSize = Unit::IntSize(width, height);
 
@@ -7371,6 +7512,15 @@ public:
                 lastState.textureSize.width(), lastState.textureSize.height(),
                 lastState.textureFormat);
         }
+        if (m_pass.target) {
+            if (lastState.restoreScissor) {
+                gl()->enable(GL_SCISSOR_TEST);
+                gl()->scissor(lastState.scissor[0], lastState.scissor[1],
+                              lastState.scissor[2], lastState.scissor[3]);
+            } else {
+                gl()->disable(GL_SCISSOR_TEST);
+            }
+        }
         return lastState;
     }
 
@@ -7403,7 +7553,7 @@ protected:
     float m_globalScale;
     size_t m_screenWidth;
     size_t m_screenHeight;
-    WebView* m_webView;
+    GLPass m_pass;
     CompositorContextGL* m_compositorContext;
     std::vector<CompositorImplGLState> m_state;
     std::vector<FBOState> m_fboState;
@@ -7417,8 +7567,12 @@ protected:
     // the second one.
     static_assert(maxMaskSurfaces <= SECOND_MASK_COUNT,
                   "the second mask slot must fit every CSS mask");
-    MaskSurface m_masks[maxMaskSurfaces];
+    LayerMask m_masks[maxMaskSurfaces];
     size_t m_maskCount;
+
+    friend class RecordedGLFrame;
+    std::unique_ptr<RecordedGLFrame> m_recording;
+    const CompositorCommandCallbacks* m_commands;
 
     Clipper2Lib::PathD m_abbreviatedPath;
     std::vector<CompositorImplGLState::PathCommand> m_pathCommands;
@@ -7433,10 +7587,74 @@ protected:
     Unit::Color m_pendingClearColor;
 };
 
+void RecordedGLFrame::replay() const
+{
+    std::map<unsigned, unsigned> names;
+    for (const auto& texture : m_textures) {
+        if (!texture.second || !(names[texture.first] = texture.second())) {
+            return;
+        }
+    }
+    auto layers = m_layers;
+    for (auto& layer : layers) {
+        for (auto& fragment : layer.m_textureFragments) {
+            if (fragment.textureID) {
+                fragment.textureID = names.at(fragment.textureID);
+            }
+        }
+    }
+    m_pass.api->bindFramebuffer(GL_FRAMEBUFFER,
+                                m_pass.target.value().framebuffer);
+    CompositorContextGL context(m_pass.api);
+    context.initializeBuffers();
+    CompositorImplGL output(m_pass, &context);
+    output.m_filterOperations = m_filters;
+    for (const auto& draw : m_draws) {
+        output.m_state.back() = draw.state;
+        output.updateBlendMode();
+        const auto& target = m_pass.target.value();
+        m_pass.api->enable(GL_SCISSOR_TEST);
+        m_pass.api->scissor(target.clipX, target.clipY, target.clipWidth,
+                            target.clipHeight);
+        output.m_maskCount = 0;
+        for (const auto& mask : draw.masks) {
+            output.m_masks[output.m_maskCount++] = { layers[mask.layer],
+                                                     mask.matrix, mask.width,
+                                                     mask.height };
+        }
+        switch (draw.operation) {
+        case GLOperation::Clear:
+            output.clearColor(draw.color);
+            break;
+        case GLOperation::Rect:
+            output.drawRect(draw.rect);
+            break;
+        case GLOperation::Hole:
+            output.punchHole(draw.rect);
+            break;
+        case GLOperation::Surface:
+            output.drawLayer(&layers[draw.layer], draw.rect);
+            break;
+        }
+    }
+}
+
 Compositor* CompositorFactory::create3dGl(WebView* webView,
                                           CompositorContext* ctx)
 {
-    return new CompositorImplGL(webView, ctx);
+    auto* renderer = webView->renderer();
+    renderer->makeCurrent();
+    GLPass pass{ renderer->gl(),
+                 renderer->width(),
+                 renderer->height(),
+                 webView->screenInfo().devicePixelRatio,
+                 webView->glCompositorScale(),
+                 renderer->screenMatrix(),
+                 renderer->externalGLRenderTarget() };
+    auto& commands = renderer->compositorCommandCallbacks();
+    return new CompositorImplGL(pass, static_cast<CompositorContextGL*>(ctx),
+                                commands.submit && pass.target ? &commands
+                                                               : nullptr);
 }
 
 Compositor* CompositorFactory::create2dGl(WebView* webView,

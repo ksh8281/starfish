@@ -10,6 +10,7 @@
 #define __StarfishGLRenderTargetCallbacks__
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 
 namespace Starfish {
@@ -38,6 +39,12 @@ struct GLRenderTargetCallbacks {
     std::function<bool(GLRenderTarget&)> acquire;
     std::function<void(bool)> release;
 };
+struct CompositorCommandCallbacks {
+    std::function<std::function<unsigned()>(unsigned, uintptr_t)>
+        prepareTexture;
+    std::function<void(const std::function<void()>&)> submit;
+};
+
 struct SoftwareRenderTargetCallbacks {
     std::function<bool(SoftwareRenderTarget&)> acquire;
     std::function<void(bool)> release;

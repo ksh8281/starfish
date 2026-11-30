@@ -198,7 +198,9 @@ public:
             }
             setExternalGLRenderTarget(target);
             constexpr GLenum framebufferTarget = 0x8D40; // GL_FRAMEBUFFER
-            gl()->bindFramebuffer(framebufferTarget, target.framebuffer);
+            if (!compositorCommandCallbacks().submit) {
+                gl()->bindFramebuffer(framebufferTarget, target.framebuffer);
+            }
         }
 
         m_compositorContext->willRendering();
@@ -330,7 +332,8 @@ public:
         if (m_suppressSwapForCapture) {
             return;
         }
-        m_onSwapBuffer(this, m_mayNeedsSync);
+        bool compositorNeedsSync = m_compositorContext->takeNeedsSync();
+        m_onSwapBuffer(this, m_mayNeedsSync || compositorNeedsSync);
         m_mayNeedsSync = false;
     }
 

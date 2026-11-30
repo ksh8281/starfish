@@ -24,11 +24,18 @@
 #include "LWEWebView.h"
 #include "Window.h"
 
+#if defined(STARFISH_SHELL_X11) || defined(STARFISH_SHELL_X11_WEBCONTAINER)
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
+#endif
+
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <memory>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -581,6 +588,153 @@ protected:
     Window* m_window = nullptr;
     LWE::WebContainer* m_lwe = nullptr;
 };
+
+#if defined(STARFISH_SHELL_X11) || defined(STARFISH_SHELL_X11_WEBCONTAINER)
+TEST_F(WebContainerVariantTest, ReplayLayersInConsumerContext)
+{
+    EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    ASSERT_TRUE(eglInitialize(display, nullptr, nullptr));
+    const EGLint configAttribs[] = { EGL_SURFACE_TYPE,
+                                     EGL_PBUFFER_BIT,
+                                     EGL_RENDERABLE_TYPE,
+                                     EGL_OPENGL_ES2_BIT,
+                                     EGL_RED_SIZE,
+                                     8,
+                                     EGL_GREEN_SIZE,
+                                     8,
+                                     EGL_BLUE_SIZE,
+                                     8,
+                                     EGL_ALPHA_SIZE,
+                                     8,
+                                     EGL_NONE };
+    EGLConfig config;
+    EGLint count;
+    ASSERT_TRUE(eglChooseConfig(display, configAttribs, &config, 1, &count));
+    ASSERT_EQ(1, count);
+    const EGLint extent[] = { EGL_WIDTH, 320, EGL_HEIGHT, 240, EGL_NONE };
+    const EGLint version[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+    EGLSurface producer = eglCreatePbufferSurface(display, config, extent);
+    EGLSurface consumer = eglCreatePbufferSurface(display, config, extent);
+    EGLContext writer =
+        eglCreateContext(display, config, EGL_NO_CONTEXT, version);
+    EGLContext reader = eglCreateContext(display, config, writer, version);
+    ASSERT_NE(EGL_NO_CONTEXT, reader);
+    auto cfg = getRendererConfig(m_window);
+    cfg.onMakeCurrent = [&](LWE::WebContainer*) {
+        ASSERT_TRUE(eglMakeCurrent(display, producer, producer, writer));
+    };
+    cfg.onClearCurrentContext = [&](LWE::WebContainer*) {
+        return eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+                              EGL_NO_CONTEXT) == EGL_TRUE;
+    };
+    cfg.onSwapBuffers = [](LWE::WebContainer*, bool) {};
+    cfg.onGetProcAddress = [](LWE::WebContainer*, const char* name) {
+        return reinterpret_cast<void*>(eglGetProcAddress(name));
+    };
+    std::atomic<bool> red{ false }, blue{ false }, clipped{ false };
+    std::atomic<unsigned> imports{ 0 };
+    m_lwe = LWE::WebContainer::CreateGLWithRecordedCommands(
+        args(), cfg,
+        [](LWE::WebContainer*, LWE::WebContainer::GLRenderTarget& t) {
+            t = {};
+            t.width = 320;
+            t.height = t.clipHeight = 240;
+            t.clipX = 10;
+            t.clipWidth = 310;
+            t.matrix[0] = t.matrix[4] = t.matrix[8] = 1;
+            t.opacity = t.color[0] = t.color[1] = t.color[2] = 1;
+            t.preserveContents = true;
+            return true;
+        },
+        [&](unsigned name, uintptr_t) {
+            ++imports;
+            return [name] { return name; };
+        },
+        [&](const std::function<void()>& replay) {
+            glFinish();
+            std::thread draw([&] {
+                ASSERT_TRUE(
+                    eglMakeCurrent(display, consumer, consumer, reader));
+                glDisable(GL_SCISSOR_TEST);
+                glClearColor(0, 1, 0, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+                replay();
+                unsigned char inside[4], outside[4];
+                glReadPixels(42, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, inside);
+                glReadPixels(2, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, outside);
+                if (inside[0] > 200 && inside[2] < 30)
+                    red = true;
+                if (inside[2] > 200 && inside[0] < 30)
+                    blue = true;
+                clipped =
+                    outside[0] == 0 && outside[1] == 255 && outside[2] == 0;
+                EXPECT_EQ(reader, eglGetCurrentContext());
+                EXPECT_EQ(consumer, eglGetCurrentSurface(EGL_DRAW));
+                glFinish();
+                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+                               EGL_NO_CONTEXT);
+            });
+            draw.join();
+        });
+    ASSERT_TRUE(m_lwe);
+    m_lwe->LoadData(
+        "<style>*{margin:0}div{width:200px;height:200px;"
+        "transform:translateZ(0);background:red}</style><div></div>");
+    EXPECT_TRUE(runUntil([&] { return red.load(); }));
+    m_lwe->EvaluateJavaScript(
+        "document.querySelector('div').style.background='blue'");
+    EXPECT_TRUE(runUntil([&] { return blue.load(); }));
+    EXPECT_TRUE(clipped);
+    // Text forces a painted source layer on compositors that reduce a solid
+    // rectangle to a fill. The rectangle and clip checks cover both paths.
+    m_lwe->EvaluateJavaScript(
+        "document.querySelector('div').textContent='Layer'");
+    EXPECT_TRUE(runUntil([&] { return imports.load() != 0; }));
+    m_lwe->Destroy();
+    m_lwe = nullptr;
+    eglDestroyContext(display, reader);
+    eglDestroyContext(display, writer);
+    eglDestroySurface(display, consumer);
+    eglDestroySurface(display, producer);
+    eglTerminate(display);
+}
+#endif
+
+#if !defined(SHELL_HOST_HEADLESS_WEBCONTAINER)
+TEST_F(WebContainerVariantTest, ReplaySoftwareOnConsumerThread)
+{
+    struct Frame {
+        std::vector<uint32_t> pixels = std::vector<uint32_t>(320 * 240);
+        std::atomic<unsigned> replays{ 0 };
+        std::atomic<unsigned> pixel{ 0 };
+    };
+    auto frame = std::make_shared<Frame>();
+    m_lwe = LWE::WebContainer::CreateSoftwareWithRecordedCommands(
+        args(),
+        [frame](LWE::WebContainer*,
+                LWE::WebContainer::SoftwareRenderTarget& target) {
+            target = { frame->pixels.data(), 320 * sizeof(uint32_t), 320, 240 };
+            return true;
+        },
+        [](LWE::WebContainer*, bool) {},
+        [frame](const std::function<void()>& replay) {
+            std::thread consumer([&] {
+                replay();
+                frame->pixel = frame->pixels[120 * 320 + 160];
+                ++frame->replays;
+            });
+            consumer.join();
+        });
+    ASSERT_TRUE(m_lwe);
+    loadGreen();
+    ASSERT_TRUE(runUntil([&] { return frame->pixel == 0xff00ff00u; }));
+    unsigned previous = frame->replays;
+    m_lwe->EvaluateJavaScript("document.body.style.background='#1122db'");
+    EXPECT_TRUE(runUntil([&] {
+        return frame->replays > previous && frame->pixel == 0xff1122dbu;
+    }));
+}
+#endif
 
 // A headless shell has no GL to render into the target.
 #if !defined(SHELL_HOST_HEADLESS_WEBCONTAINER)

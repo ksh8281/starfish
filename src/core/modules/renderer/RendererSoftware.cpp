@@ -21,6 +21,8 @@
 #if !defined(STARFISH_HEADLESS)
 
 #include <SkMatrix.h>
+#include <cairo.h>
+#include "platform/canvas/CairoRecording.h"
 
 #include "Starfish.h"
 
@@ -107,7 +109,37 @@ public:
             return RenderResult();
         }
         updateDrawingBufferAddress(target.pixels, target.stride);
+        auto& submit = compositorCommandCallbacks().submit;
+        if (submit) {
+            cairo_rectangle_t bounds{ 0, 0, double(width()), double(height()) };
+            m_recording = cairo_recording_surface_create(
+                CAIRO_CONTENT_COLOR_ALPHA, &bounds);
+        }
         auto result = Renderer::rendering();
+        if (m_recording) {
+            if (result.didPaintingOrCompositing) {
+                const auto damage = result.updateRect;
+                cairo_surface_t* recording = m_recording;
+                const int w = width(), h = height();
+                submit([recording, target, damage, w, h] {
+                    cairo_surface_t* destination =
+                        cairo_image_surface_create_for_data(
+                            static_cast<unsigned char*>(target.pixels),
+                            CAIRO_FORMAT_ARGB32, w, h, target.stride);
+                    cairo_t* cr = cairo_create(destination);
+                    cairo_rectangle(cr, damage.x(), damage.y(), damage.width(),
+                                    damage.height());
+                    cairo_clip(cr);
+                    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+                    cairo_set_source_surface(cr, recording, 0, 0);
+                    cairo_paint(cr);
+                    cairo_destroy(cr);
+                    cairo_surface_destroy(destination);
+                });
+            }
+            cairo_surface_destroy(m_recording);
+            m_recording = nullptr;
+        }
         m_softwareRenderTargetCallbacks.release(
             result.didPaintingOrCompositing);
         m_internalBuffer = nullptr;
@@ -116,6 +148,10 @@ public:
 
     virtual Canvas* preparePainting() override
     {
+        if (m_recording) {
+            return createCairoRecordingCanvas(webView(), m_recording, width(),
+                                              height());
+        }
 #ifdef STARFISH_ENABLE_TEST
         {
             const char* path = getenv("SCREEN_SHOT");
@@ -143,6 +179,10 @@ public:
 
     virtual Compositor* prepareCompositor() override
     {
+        if (m_recording) {
+            return createCairoRecordingCompositor(webView(), m_recording,
+                                                  width(), height());
+        }
 #ifdef STARFISH_ENABLE_TEST
         {
             const char* path = getenv("SCREEN_SHOT");
@@ -170,6 +210,7 @@ public:
     uint32_t m_width;
     uint32_t m_height;
     void* m_internalBuffer;
+    cairo_surface_t* m_recording = nullptr;
     size_t m_stride;
 };
 

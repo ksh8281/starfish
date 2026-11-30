@@ -397,6 +397,16 @@ public:
     using ReleaseSoftwareRenderTarget =
         std::function<void(WebContainer*, bool)>;
 
+    // Run replay before returning. Its pixels belong to the acquired software
+    // target and are ready for the embedder when releaseTarget runs.
+    using SubmitSoftwareCommands =
+        std::function<void(const std::function<void()>& replay)>;
+    static WebContainer* CreateSoftwareWithRecordedCommands(
+        const WebContainerArguments& args,
+        const AcquireSoftwareRenderTarget& acquireTarget,
+        const ReleaseSoftwareRenderTarget& releaseTarget,
+        const SubmitSoftwareCommands& submit);
+
     static WebContainer* CreateSoftwareWithRenderTarget(
         const WebContainerArguments& args,
         const AcquireSoftwareRenderTarget& acquireTarget,
@@ -407,6 +417,23 @@ public:
         const RendererGLConfiguration& config,
         const AcquireGLRenderTarget& acquireTarget,
         const ReleaseGLRenderTarget& releaseTarget = {});
+
+    // The producer exports each layer texture while its own context is current.
+    // nativeImage is a borrowed EGLImage for external textures, zero for 2D.
+    // The returned function supplies a sampler in the consumer's context.
+    using PrepareGLTexture =
+        std::function<std::function<unsigned()>(unsigned, uintptr_t)>;
+    // Run replay once in an isolated consumer GL context. The callback must
+    // wait for the GPU to finish sampling the layers before it returns.
+    // Both callbacks and their arguments are scoped to the current pass.
+    using SubmitGLCommands =
+        std::function<void(const std::function<void()>& replay)>;
+
+    static WebContainer* CreateGLWithRecordedCommands(
+        const WebContainerArguments& args,
+        const RendererGLConfiguration& config,
+        const AcquireGLRenderTarget& acquireTarget,
+        const PrepareGLTexture& prepareTexture, const SubmitGLCommands& submit);
 
     void RegisterOnRenderedHandler(
         const std::function<void(WebContainer*,

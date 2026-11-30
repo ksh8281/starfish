@@ -37,13 +37,17 @@ public:
     }
     virtual void willRendering() = 0;
     virtual void didRendering() = 0;
+    virtual bool takeNeedsSync()
+    {
+        return false;
+    }
     virtual void onIdle() = 0;
     // Orders the current (shared) context's following GL commands after the
     // last composited frame without blocking the CPU.
     virtual void waitForLastFrameOnGPU() = 0;
 };
 
-class Compositor : public gc {
+class Compositor {
 protected:
     Compositor()
     {

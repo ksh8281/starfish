@@ -252,6 +252,9 @@ bool LWEDelegateLoader::loadWebContainerProcTable()
         reinterpret_cast<decltype(WebContainerProcTable::CreateHeadless)>(
             dlsym(m_handle, "LWEDelegate_WebContainer_CreateHeadless"));
 
+    kWebContainerProcTable.SetCompositorCommandCallbacks = reinterpret_cast<
+        decltype(WebContainerProcTable::SetCompositorCommandCallbacks)>(dlsym(
+        m_handle, "LWEDelegate_WebContainer_SetCompositorCommandCallbacks"));
     kWebContainerProcTable.SetGLRenderTargetCallbacks = reinterpret_cast<
         decltype(WebContainerProcTable::SetGLRenderTargetCallbacks)>(
         dlsym(m_handle, "LWEDelegate_WebContainer_SetGLRenderTargetCallbacks"));

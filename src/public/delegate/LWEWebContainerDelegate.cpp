@@ -363,6 +363,14 @@ public:
 
     WebContainerImpl(Starfish::WebView* webView);
 
+    void SetCompositorCommandCallbacks(
+        const Starfish::CompositorCommandCallbacks& callbacks)
+    {
+        ThreadedCallHelper::Instance()->PostTaskToLWEMainThreadSync([&]() {
+            m_webView->renderer()->compositorCommandCallbacks() = callbacks;
+        });
+    }
+
     void SetGLRenderTargetCallbacks(
         const Starfish::GLRenderTargetCallbacks& callbacks)
     {
@@ -1996,6 +2004,22 @@ void WebContainerImpl::SetNeedsFullRepainting()
 } // namespace LWEDelegate
 
 extern "C" {
+
+bool EXPORT_UNMANAGED_API
+LWEDelegate_WebContainer_SetCompositorCommandCallbacks(uintptr_t container,
+                                                       uintptr_t callbacks)
+{
+#if defined(STARFISH_HEADLESS)
+    return false;
+#else
+    static_cast<LWEDelegate::WebContainerImpl*>(
+        reinterpret_cast<LWEDelegate::WebContainer*>(container))
+        ->SetCompositorCommandCallbacks(
+            *reinterpret_cast<Starfish::CompositorCommandCallbacks*>(
+                callbacks));
+    return true;
+#endif
+}
 
 bool EXPORT_UNMANAGED_API LWEDelegate_WebContainer_SetGLRenderTargetCallbacks(
     uintptr_t container, uintptr_t callbacks)

@@ -245,6 +245,11 @@ public:
         m_glRenderTargetCallbacks = cb;
     }
 
+    CompositorCommandCallbacks& compositorCommandCallbacks()
+    {
+        return m_compositorCommandCallbacks;
+    }
+
     void registerSoftwareRenderTargetCallbacks(
         const SoftwareRenderTargetCallbacks& cb)
     {
@@ -429,6 +434,7 @@ protected:
 
     std::function<RenderInfo(void)> m_renderingPrepareCallback;
     GLRenderTargetCallbacks m_glRenderTargetCallbacks;
+    CompositorCommandCallbacks m_compositorCommandCallbacks;
     SoftwareRenderTargetCallbacks m_softwareRenderTargetCallbacks;
     std::function<void(const RenderResult& renderResult)>
         m_renderingFinishedCallback;
