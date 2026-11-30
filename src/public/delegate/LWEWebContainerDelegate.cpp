@@ -182,14 +182,14 @@ static Starfish::WebView* createStarfishWebViewInstance(
     STARFISH_RELEASE_ASSERT(timezoneID != nullptr);
 
     // A headless process never paints, so it keeps its headless renderer.
-    if (useSwRenderer && !LWEDelegate::g_starfishInstance->isHeadless()) {
-        LWEDelegate::g_starfishInstance->setRendererType(
-            Starfish::StarfishRendererType::kSoftware);
-    }
+    auto* starfish = LWEDelegate::g_starfishInstance;
+    auto type = useSwRenderer && !starfish->isHeadless()
+                    ? Starfish::StarfishRendererType::kSoftware
+                    : starfish->rendererType();
+    auto* renderer = Starfish::Renderer::create(starfish, type, width, height);
 
     ::Starfish::WebView* webView = ::Starfish::WebView::create(
-        LWEDelegate::g_starfishInstance, locale, timezoneID, width, height,
-        LWE_DEFAULT_FONT_SIZE,
+        starfish, locale, timezoneID, renderer, LWE_DEFAULT_FONT_SIZE,
         Starfish::String::createASCIIString(defaultFontName,
                                             strlen(defaultFontName)),
         info,
@@ -456,7 +456,8 @@ WebContainer* WebContainer::CreateWithBuffer(void* buffer, unsigned width,
     WebContainer* newWebContainer = nullptr;
     ThreadedCallHelper::Instance()->PostTaskToLWEMainThreadSync([&]() -> void {
         Starfish::WebView* webView = createStarfishWebViewInstance(
-            width, height, scaleFactor, defaultFontName, locale, timezoneID);
+            width, height, scaleFactor, defaultFontName, locale, timezoneID,
+            true);
 
         newWebContainer = new (NoGC) WebContainerImpl(webView);
         newWebContainer->UpdateBuffer(buffer, width, height, stride);

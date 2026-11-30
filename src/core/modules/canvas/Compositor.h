@@ -61,9 +61,9 @@ public:
     static void destroyCompositorContext(Renderer* renderer,
                                          CompositorContext* ctx);
 
-    static uint32_t maximumTextureSize(Starfish* starfish);
+    static uint32_t maximumTextureSize(WebView* view);
 
-    static bool supportsFilterEffect(Starfish* starfish, size_t textureWidth,
+    static bool supportsFilterEffect(WebView* view, size_t textureWidth,
                                      size_t textureHeight);
 
     virtual ~Compositor()

@@ -333,7 +333,7 @@ size_t WebView::g_fillingGraphicsBufferTileFrameTimeLimitInMS =
     STARFISH_FILLING_GRAPHICS_BUFFER_TIME_LIMIT;
 
 WebView* WebView::create(Starfish* starfish, const char* locale,
-                         const char* timezoneID, uint32_t w, uint32_t h,
+                         const char* timezoneID, Renderer* renderer,
                          uint32_t defaultFontSize, String* defaultFontName,
                          const ScreenInfo& info, String* customUserAgentString,
                          String* builtinPolyfillPathString)
@@ -345,19 +345,19 @@ WebView* WebView::create(Starfish* starfish, const char* locale,
     STARFISH_ASSERT(customUserAgentString != nullptr);
     STARFISH_ASSERT(builtinPolyfillPathString != nullptr);
 
-    return new WebView(starfish, locale, timezoneID, w, h, defaultFontSize,
+    return new WebView(starfish, locale, timezoneID, renderer, defaultFontSize,
                        defaultFontName, info, customUserAgentString,
                        builtinPolyfillPathString);
 }
 
 WebView::WebView(Starfish* starfish, const char* locale, const char* timezoneID,
-                 uint32_t w, uint32_t h, uint32_t defaultFontSize,
+                 Renderer* renderer, uint32_t defaultFontSize,
                  String* defaultFontName, const ScreenInfo& info,
                  String* customUserAgentString,
                  String* builtinPolyfillPathString)
     : WebBase(starfish, MessageLoop::create(), Timer::create(this), locale,
               timezoneID, customUserAgentString)
-    , m_renderer(Renderer::create(starfish, w, h))
+    , m_renderer(renderer)
     , m_topLevelBrowsingContext(nullptr)
     , m_scriptEngineInstance(nullptr)
     , m_storageNamespaceProvider(nullptr)

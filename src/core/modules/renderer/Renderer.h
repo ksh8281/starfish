@@ -61,6 +61,7 @@ class Compositor;
 class CompositorContext;
 class Node;
 class WebView;
+enum class StarfishRendererType;
 class NativeImageData;
 class MouseData;
 class TouchData;
@@ -128,8 +129,12 @@ private:
 
 public:
     virtual ~Renderer(){};
-    static Renderer* create(Starfish* starfish, uint32_t width,
-                            uint32_t height);
+    static Renderer* create(Starfish* starfish, StarfishRendererType type,
+                            uint32_t width, uint32_t height);
+    StarfishRendererType rendererType() const
+    {
+        return m_rendererType;
+    }
 
     virtual uint32_t width() = 0;
     virtual uint32_t height() = 0;
@@ -423,7 +428,7 @@ public:
     GL* gl();
 #endif
 protected:
-    Renderer(Starfish* starfish);
+    Renderer(Starfish* starfish, StarfishRendererType type);
     RenderResult renderFrame(
         const std::function<void(const RenderResult&)>& onPainted);
     void clearNativeHandlers();
@@ -442,6 +447,7 @@ protected:
     float m_lastMouseMoveY;
     uint64_t m_lastMouseMoveEventFiredTime;
     bool m_isDestroyed;
+    const StarfishRendererType m_rendererType;
 
     std::function<void(Renderer* renderer)> m_setNeedsRenderingCallback;
 

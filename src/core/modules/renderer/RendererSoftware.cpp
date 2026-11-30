@@ -49,7 +49,7 @@ namespace Starfish {
 class RendererSoftware : public Renderer {
 public:
     RendererSoftware(Starfish* starfish, uint32_t width, uint32_t height)
-        : Renderer(starfish)
+        : Renderer(starfish, StarfishRendererType::kSoftware)
         , m_width(width)
         , m_height(height)
         , m_internalBuffer(nullptr)

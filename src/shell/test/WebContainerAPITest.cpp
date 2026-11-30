@@ -1213,6 +1213,46 @@ TEST_F(WebContainerGLReplayTest, ReplayUpdatedWebGLCanvas)
 #endif
 
 #if defined(STARFISH_SHELL_X11) || defined(STARFISH_SHELL_X11_WEBCONTAINER)
+TEST_F(WebContainerGLReplayTest, ReplayAlongsideSoftwareView)
+{
+    ASSERT_NO_FATAL_FAILURE(createView(true));
+    m_lwe->LoadData("<body style='background:red'></body>");
+    ASSERT_TRUE(waitForPixel(80, 80, 255, 0, 0));
+
+    std::vector<uint32_t> pixels(320 * 240);
+    std::atomic<uint32_t> center{ 0 };
+    auto destroy = [](LWE::WebContainer* view) { view->Destroy(); };
+    std::unique_ptr<LWE::WebContainer, decltype(destroy)> software(
+        LWE::WebContainer::CreateSoftwareWithRecordedCommands(
+            args(),
+            [&](LWE::WebContainer*,
+                LWE::WebContainer::SoftwareRenderTarget& target) {
+                target = { pixels.data(), 320 * sizeof(uint32_t), 320, 240 };
+                return true;
+            },
+            [&](LWE::WebContainer*, bool painted) {
+                if (painted) {
+                    center = pixels[120 * 320 + 160];
+                }
+            },
+            [](const std::function<void()>& replay) {
+                std::thread consumer(replay);
+                consumer.join();
+            }),
+        destroy);
+    ASSERT_TRUE(software);
+    software->LoadData("<body style='background:lime'></body>");
+    ASSERT_TRUE(runUntil([&] { return center == 0xff00ff00u; }));
+    m_lwe->EvaluateJavaScript("document.body.style.background='blue'");
+    ASSERT_TRUE(waitForPixel(80, 80, 0, 0, 255));
+
+    destroyView();
+    ASSERT_NO_FATAL_FAILURE(createView(true));
+    m_lwe->LoadData("<body style='background:yellow'></body>");
+    ASSERT_TRUE(waitForPixel(80, 80, 255, 255, 0));
+    software->EvaluateJavaScript("document.body.style.background='magenta'");
+    ASSERT_TRUE(runUntil([&] { return center == 0xffff00ffu; }));
+}
 #endif
 
 #if !defined(SHELL_HOST_HEADLESS_WEBCONTAINER)

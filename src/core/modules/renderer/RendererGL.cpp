@@ -67,7 +67,7 @@ void screenShotInRendering(WebView* wv, const char* path,
 class RendererGL : public Renderer {
 public:
     RendererGL(Starfish* starfish, uint32_t width, uint32_t height)
-        : Renderer(starfish)
+        : Renderer(starfish, StarfishRendererType::kOpenGL)
         , m_width(width)
         , m_height(height)
         , m_glPaintingSurface(nullptr)

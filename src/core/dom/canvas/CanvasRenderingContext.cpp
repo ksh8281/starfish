@@ -23,6 +23,7 @@
 #include "core/dom/canvas/HTMLCanvasElement.h"
 #include "core/dom/canvas/CanvasRenderingContext.h"
 #include "core/dom/ExecutionContext.h"
+#include "core/dom/Document.h"
 #include "core/modules/canvas/Compositor.h"
 
 namespace Starfish {
@@ -37,11 +38,11 @@ void CanvasRenderingContext::calculateDimension(uint32_t& outWidth,
                                                 const uint32_t elementWidth,
                                                 const uint32_t elementHeight)
 {
-    calculateDimension(executionContext()->starfish(), outWidth, outHeight,
-                       elementWidth, elementHeight);
+    calculateDimension(executionContext()->document()->webView(), outWidth,
+                       outHeight, elementWidth, elementHeight);
 }
 
-void CanvasRenderingContext::calculateDimension(Starfish* starfish,
+void CanvasRenderingContext::calculateDimension(WebView* view,
                                                 uint32_t& outWidth,
                                                 uint32_t& outHeight,
                                                 const uint32_t elementWidth,
@@ -58,7 +59,7 @@ void CanvasRenderingContext::calculateDimension(Starfish* starfish,
         height = 1;
     }
 
-    uint64_t maxTextureSize = Compositor::maximumTextureSize(starfish);
+    uint64_t maxTextureSize = Compositor::maximumTextureSize(view);
     uint64_t maxTextureArea = maxTextureSize * maxTextureSize;
 
     if (width * height >= maxTextureArea) {
