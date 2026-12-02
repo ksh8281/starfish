@@ -24,6 +24,8 @@
 
 namespace Starfish {
 
+String* scalarValueString(String* input);
+
 class TextConverter : public gc {
 public:
     TextConverter(String* charsetName);

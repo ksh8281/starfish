@@ -201,6 +201,7 @@ FILE (GLOB STARFISH_WORKER_BINDING_SRC
     ${STARFISH_BINDING_GENERATED_DIR}/RequestInitBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/EventListenerOptionsBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/AddEventListenerOptionsBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/BlobOrBufferSourceOrFormDataOrURLSearchParamsOrUSVStringBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/BlobOrBufferSourceOrUSVStringOrReadableStreamBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/ArrayBufferViewOrArrayBufferBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/SecurityPolicyViolationEventInitBinding.cpp

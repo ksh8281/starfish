@@ -61,10 +61,11 @@ public:
     // postData is the encoded request entity body for this load (empty for GET
     // / bodyless requests); when non-empty it is stored for
     // Network.getRequestPostData and surfaced in the requestWillBeSent event.
-    std::string onResourceWillBeSent(WebView* wv, Resource* res,
-                                     const std::string& postData);
+    std::string onResourceWillBeSent(WebView* wv, ResourceRequest* rr,
+                                     const std::string& postData,
+                                     bool isXHR = false);
     void onResourceResponse(WebView* wv, const std::string& requestId,
-                            Resource* res, ResourceRequest* rr);
+                            ResourceRequest* rr, bool isXHR = false);
     void onResourceData(WebView* wv, const std::string& requestId,
                         const char* buf, size_t length);
     void onResourceFinished(WebView* wv, const std::string& requestId);

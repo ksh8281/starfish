@@ -26,6 +26,17 @@
 #include "core/fileapi/Blob.h"
 #include "core/extra/MimeType.h"
 #include "core/xml/XMLHttpRequest.h"
+#include "binding/generated/BlobOrBufferSourceOrFormDataOrURLSearchParamsOrUSVStringUnion.h"
+#include "core/util/TextConverter.h"
+#include "core/util/URLSearchParams.h"
+#include "core/xml/FormData.h"
+#include <EscargotPublic.h>
+#if defined(STARFISH_ENABLE_CDP)
+#include "core/cdp/CDPServer.h"
+#include "core/cdp/CDPDispatcher.h"
+#include "core/cdp/domains/NetworkDomain.h"
+#include "core/page/WebView.h"
+#endif
 #include "core/modules/resource_request/ResourceRequest.h"
 #include "core/dom/WebOrigin.h"
 #include "core/modules/worker/WorkerGlobalScope.h"
@@ -59,6 +70,21 @@ ExecutionContext* XMLHttpRequestEventTarget::executionContext() const
     return m_executionContext;
 }
 
+#if defined(STARFISH_ENABLE_CDP)
+static Optional<NetworkDomain*> inspectorNetwork(XMLHttpRequest* xhr)
+{
+    auto* context = xhr->executionContext();
+    if (context->hasDocument()) {
+        Optional<CDPServer*> server =
+            context->document()->webView()->cdpServer();
+        if (server && server.value()->dispatcher()) {
+            return server.value()->dispatcher()->network();
+        }
+    }
+    return nullptr;
+}
+#endif
+
 class XMLHttpRequestResourceRequestClient : public ResourceRequestClient {
 public:
     XMLHttpRequestResourceRequestClient(XMLHttpRequest* xhr)
@@ -69,6 +95,24 @@ public:
     {
         String* eventName = String::emptyString;
         ProgressState progState = request->progressState();
+#if defined(STARFISH_ENABLE_CDP)
+        if (!m_xhr->m_cdpRequestId->isEmpty() &&
+            (progState == ProgressState::Load ||
+             progState == ProgressState::InError ||
+             progState == ProgressState::Abort ||
+             progState == ProgressState::TimeOut)) {
+            if (auto net = inspectorNetwork(m_xhr)) {
+                auto* view = m_xhr->executionContext()->document()->webView();
+                auto id = m_xhr->m_cdpRequestId->toUTF8NonGCString();
+                if (progState == ProgressState::Load) {
+                    net.value()->onResourceFinished(view, id);
+                } else {
+                    net.value()->onResourceFailed(view, id);
+                }
+            }
+            m_xhr->m_cdpRequestId = String::emptyString;
+        }
+#endif
         if (progState == ProgressState::Progress) {
             // If the synchronous flag is set, don't fire this progress event.
             if (request->isSync()) {
@@ -128,6 +172,23 @@ public:
 
     void onReadyStateChange(ResourceRequest* request, bool fromExplicit)
     {
+#if defined(STARFISH_ENABLE_CDP)
+        if (!m_xhr->m_cdpRequestId->isEmpty()) {
+            if (auto net = inspectorNetwork(m_xhr)) {
+                auto* view = m_xhr->executionContext()->document()->webView();
+                auto id = m_xhr->m_cdpRequestId->toUTF8NonGCString();
+                if (request->readyState() == ReadyState::HeadersReceived) {
+                    net.value()->onResourceResponse(view, id, request, true);
+                } else if (request->readyState() == ReadyState::Done &&
+                           !request->isError() &&
+                           !request->response().empty()) {
+                    net.value()->onResourceData(view, id,
+                                                request->response().data(),
+                                                request->response().size());
+                }
+            }
+        }
+#endif
         if (fromExplicit) {
             if (request->readyState() == ReadyState::HeadersReceived) {
                 if (!request->redirectAllowedByConnectSrc()) {
@@ -320,19 +381,8 @@ void XMLHttpRequest::initResponseData()
     m_responseXML = nullptr;
 }
 
-void XMLHttpRequest::send(Optional<String*> body)
+void XMLHttpRequest::send(const XMLHttpRequestBodyInit& body)
 {
-    if (body.hasValue()) {
-        send(body.getValue());
-    } else {
-        send(String::emptyString);
-    }
-}
-
-void XMLHttpRequest::send(String* body)
-{
-    // FIXME : apply https://xhr.spec.whatwg.org/#the-send()-method
-
     // If state is not opened, then throw an "InvalidStateError" DOMException.
     // If the send() flag is set, then throw an "InvalidStateError"
     // DOMException.
@@ -341,13 +391,6 @@ void XMLHttpRequest::send(String* body)
         throw new DOMException(executionContext(),
                                DOMException::INVALID_STATE_ERR,
                                "InvalidStateError");
-    }
-
-    // If the request method is GET or HEAD, set body to null.
-    if (m_resourceRequest->method()->equals("GET") ||
-        m_resourceRequest->method()->equals("HEAD")) {
-        // TODO: The body argument should be Document or BodyInit.
-        body = String::emptyString;
     }
 
     if (!executionContext()->contentSecurityPolicy()->allowSource(
@@ -361,7 +404,60 @@ void XMLHttpRequest::send(String* body)
         return;
     }
 
-    m_resourceRequest->send(body, false);
+    String* text = String::emptyString;
+    String* contentType = String::emptyString;
+    if (!m_resourceRequest->method()->equals("GET") &&
+        !m_resourceRequest->method()->equals("HEAD")) {
+        // XHR uses Fetch's BodyInit extraction to select both the bytes and
+        // their default media type. BufferSource has no inferred media type.
+        if (body.isUSVStringValue()) {
+            text = scalarValueString(body.getUSVStringValue());
+            contentType = String::fromUTF8("text/plain;charset=UTF-8");
+        } else if (body.isURLSearchParamsValue()) {
+            text = body.getURLSearchParamsValue()->toString();
+            contentType = String::fromUTF8(
+                "application/x-www-form-urlencoded;charset=UTF-8");
+        } else if (body.isFormDataValue()) {
+            contentType = FormSubmitData::encodeMultipart(
+                body.getFormDataValue()->entries(),
+                m_resourceRequest->m_binaryBody);
+            m_resourceRequest->m_hasBinaryBody = true;
+        } else if (body.isBlobValue()) {
+            auto* blob = body.getBlobValue();
+            m_resourceRequest->setBinaryRequestBody(
+                static_cast<const char*>(blob->data()), blob->size());
+            contentType = blob->type();
+        } else if (body.isArrayBufferViewOrArrayBufferValue()) {
+            auto source = body.getArrayBufferViewOrArrayBufferValue();
+            if (source.isArrayBufferValue()) {
+                auto* buffer = source.getArrayBufferValue();
+                m_resourceRequest->setBinaryRequestBody(
+                    reinterpret_cast<const char*>(buffer->rawBuffer()),
+                    buffer->byteLength());
+            } else {
+                auto* view = source.getArrayBufferViewValue();
+                m_resourceRequest->setBinaryRequestBody(
+                    reinterpret_cast<const char*>(view->rawBuffer()),
+                    view->byteLength());
+            }
+        }
+    }
+    if (!contentType->isEmpty() &&
+        !m_resourceRequest->m_requestHeaders->httpHeaderMap()
+             ->containsIgnoringCase(HTTPHeaderMap::kContentType)) {
+        m_resourceRequest->setRequestHeader(String::fromUTF8("Content-Type"),
+                                            contentType);
+    }
+#if defined(STARFISH_ENABLE_CDP)
+    if (auto net = inspectorNetwork(this)) {
+        auto* view = executionContext()->document()->webView();
+        net.value()->applyExtraHTTPHeaders(view, m_resourceRequest);
+        std::string id = net.value()->onResourceWillBeSent(
+            view, m_resourceRequest, text->toUTF8NonGCString(), true);
+        m_cdpRequestId = String::fromUTF8(id.data(), id.size());
+    }
+#endif
+    m_resourceRequest->send(text, false);
 }
 
 DEFINE_EVENT_LISTENER(XMLHttpRequest, readystatechange);

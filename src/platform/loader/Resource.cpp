@@ -98,7 +98,8 @@ void Resource::request(RequestData* requestData, bool allowCache)
 
         // FIXME : move to the suitable place according to the fetch spec.
         if (url->isDocumentURL()) {
-            if (url->asDocumentURL()->formSubmitData()) {
+            if (url->asDocumentURL()->formSubmitData() &&
+                !requestData->m_method->equals("HEAD")) {
                 FormSubmitData* formSubmitData =
                     url->asDocumentURL()->formSubmitData();
                 if (url->isHTTPFamilyURL() == true) {
@@ -111,11 +112,6 @@ void Resource::request(RequestData* requestData, bool allowCache)
                             "xml;q=0.9,image/webp,image/apng,*/*;q=0.8"));
                     m_resourceRequest->m_requestData->m_method =
                         formSubmitData->m_method;
-                    m_resourceRequest->setRequestHeader(
-                        String::createASCIIString(
-                            HTTPHeaderMap::kContentType,
-                            strlen(HTTPHeaderMap::kContentType)),
-                        ResourceRequest::encodeType(formSubmitData->m_enctype));
                     m_resourceRequest->setRequestHeader(
                         String::createASCIIString(
                             HTTPHeaderMap::kAcceptCharset,
@@ -140,13 +136,16 @@ void Resource::request(RequestData* requestData, bool allowCache)
                             strlen(HTTPHeaderMap::kCacheControl)),
                         nocache);
 
-                    if (formSubmitData->m_method->equals("GET")) {
-                        url = m_resourceRequest->mutateActionURL(
-                            url, formSubmitData);
-                    } else if (formSubmitData->m_method->equals("POST")) {
-                        entityBody = m_resourceRequest->encodeFormDataSet(
-                            formSubmitData->m_formDataSet,
-                            formSubmitData->m_enctype);
+                    if (formSubmitData->m_enctype ==
+                        EncodeType::MultiPartFormData) {
+                        m_resourceRequest->setMultipartFormBody(formSubmitData);
+                    } else {
+                        m_resourceRequest->setRequestHeader(
+                            String::fromUTF8("Content-Type"),
+                            ResourceRequest::encodeType(
+                                formSubmitData->m_enctype));
+                        entityBody = FormSubmitData::encodeURLEncoded(
+                            *formSubmitData->m_formDataSet);
                     }
                 } else {
                     STARFISH_UNSUPPORTED("Resource: unsupported url type");
@@ -171,8 +170,8 @@ void Resource::request(RequestData* requestData, bool allowCache)
             if (entityBody && entityBody->length() > 0) {
                 cdpPostData = entityBody->toUTF8NonGCString();
             }
-            m_cdpRequestId =
-                net->onResourceWillBeSent(cdpWebView(this), this, cdpPostData);
+            m_cdpRequestId = net->onResourceWillBeSent(
+                cdpWebView(this), m_resourceRequest, cdpPostData);
 
             // Network.emulateNetworkConditions(offline) / setBlockedURLs: fail
             // a real http(s) request instead of sending it. Emit the blocked
@@ -218,7 +217,7 @@ void Resource::didHeaderReceived(
 #if defined(STARFISH_ENABLE_CDP)
     if (!m_cdpRequestId.empty() && !m_cdpResponseEmitted && m_resourceRequest) {
         if (NetworkDomain* net = cdpNetwork(this)) {
-            net->onResourceResponse(cdpWebView(this), m_cdpRequestId, this,
+            net->onResourceResponse(cdpWebView(this), m_cdpRequestId,
                                     m_resourceRequest);
             m_cdpResponseEmitted = true;
         }
@@ -287,7 +286,7 @@ void Resource::cdpNotifyNetworkFinished()
     if (NetworkDomain* net = cdpNetwork(this)) {
         // Emit the response first if a distinct header callback never fired.
         if (!m_cdpResponseEmitted && m_resourceRequest) {
-            net->onResourceResponse(cdpWebView(this), m_cdpRequestId, this,
+            net->onResourceResponse(cdpWebView(this), m_cdpRequestId,
                                     m_resourceRequest);
             m_cdpResponseEmitted = true;
         }

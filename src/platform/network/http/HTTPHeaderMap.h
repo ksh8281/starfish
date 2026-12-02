@@ -103,6 +103,7 @@ public:
     unsigned long length();
     HeaderMap::iterator find(const std::string& name);
     HeaderMap::const_iterator find(const std::string& name) const;
+    bool containsIgnoringCase(const std::string& name) const;
     bool extractHeaderListValues(std::vector<std::string>& out,
                                  const std::string& name) const;
 

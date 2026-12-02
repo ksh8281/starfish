@@ -24,6 +24,10 @@
 
 namespace Starfish {
 
+class BlobOrBufferSourceOrFormDataOrURLSearchParamsOrUSVString;
+using XMLHttpRequestBodyInit =
+    BlobOrBufferSourceOrFormDataOrURLSearchParamsOrUSVString;
+
 enum class BodyType;
 enum class MethodType;
 class ResourceRequest;
@@ -108,8 +112,8 @@ public:
     void open(String* method, String* url, bool async,
               String* userName = String::emptyString,
               String* password = String::emptyString);
-    void send(Optional<String*> body);
-    void send(String* body);
+    void send(const XMLHttpRequestBodyInit& body);
+
     void abort();
 
     uint32_t timeout() const;
@@ -135,6 +139,9 @@ public:
 protected:
     void initResponseData();
     ResourceRequest* m_resourceRequest;
+#if defined(STARFISH_ENABLE_CDP)
+    String* m_cdpRequestId = String::emptyString;
+#endif
     XMLHttpRequestResponseType m_responseType;
     bool m_withCredentials;
     XMLHttpRequestUpload* m_upload;

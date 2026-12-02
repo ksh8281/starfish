@@ -22,6 +22,38 @@
 
 namespace Starfish {
 
+// Web IDL USVString converts unpaired surrogates to U+FFFD.
+String* scalarValueString(String* input)
+{
+    auto chars = input->bufferAccessData();
+    if (chars.bufferDataKind == StringBufferAccessData::ASCIIData) {
+        return input;
+    }
+    StringBuilder builder;
+    size_t start = 0;
+    for (size_t i = 0; i < chars.length; ++i) {
+        auto ch = chars.charAt(i);
+        if (ch < 0xD800 || ch > 0xDFFF) {
+            continue;
+        }
+        builder.appendSubString(input, start, i);
+        auto next = i + 1 < chars.length ? chars.charAt(i + 1) : 0;
+        if (U16_IS_LEAD(ch) && next >= 0xDC00 && next <= 0xDFFF) {
+            builder.appendChar(
+                static_cast<char32_t>(U16_GET_SUPPLEMENTARY(ch, next)));
+            ++i;
+        } else {
+            builder.appendChar(U'\uFFFD');
+        }
+        start = i + 1;
+    }
+    if (!start) {
+        return input;
+    }
+    builder.appendSubString(input, start, chars.length);
+    return builder.finalize();
+}
+
 static void textConverterClear(void* obj, void* cd)
 {
     TextConverter* self = reinterpret_cast<TextConverter*>(obj);

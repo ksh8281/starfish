@@ -3,3 +3,4 @@ http://www.web-platform.test:8000/FileAPI/reading-data-section/filereader_readAs
 http://www.web-platform.test:8000/FileAPI/reading-data-section/filereader_readAsArrayBuffer.any.html
 http://www.web-platform.test:8000/FileAPI/reading-data-section/filereader_readAsArrayBuffer.any.worker.html
 http://www.web-platform.test:8000/FileAPI/url/unicode-origin.sub.html
+http://web-platform.test:8000/FileAPI/filelist-section/filelist.html

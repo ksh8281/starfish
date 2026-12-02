@@ -561,11 +561,13 @@ CDPSession* NetworkDomain::sessionForWebView(WebView* wv)
     return ctx ? ctx->session : nullptr;
 }
 
-std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
-                                                const std::string& postData)
+std::string NetworkDomain::onResourceWillBeSent(WebView* wv,
+                                                ResourceRequest* rr,
+                                                const std::string& postData,
+                                                bool isXHR)
 {
     CDPSession* s = sessionForWebView(wv);
-    if (!s || !s->networkEnabled || !res || !res->url()) {
+    if (!s || !s->networkEnabled || !rr->url()) {
         return std::string();
     }
 
@@ -573,14 +575,12 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
     // RequestMode::Navigate (HTMLDocumentBuilder::build), using a plain
     // ResourceURL -- isDocumentURL() is false for it -- so detect by request
     // mode, not URL type. Subresources (script/img/css) use other modes.
-    bool isDocument =
-        res->resourceRequest() &&
-        res->resourceRequest()->requestMode() == RequestMode::Navigate;
-    std::string urlEarly = res->url()->urlString()
-                               ? res->url()->urlString()->toUTF8NonGCString()
-                               : std::string();
-    bool isHttp = urlEarly.compare(0, 7, "http://") == 0 ||
-                  urlEarly.compare(0, 8, "https://") == 0;
+    bool isDocument = rr->requestMode() == RequestMode::Navigate;
+    std::string url = rr->url()->urlString()
+                          ? rr->url()->urlString()->toUTF8NonGCString()
+                          : std::string();
+    bool isHttp =
+        url.compare(0, 7, "http://") == 0 || url.compare(0, 8, "https://") == 0;
 
     // The top-level document is owned by the synthetic navigation path for
     // every scheme except real HTTP(S):
@@ -606,13 +606,7 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
         requestId = "REQ-" + std::to_string(++s->networkRequestCounter);
     }
 
-    std::string url = res->url()->urlString()
-                          ? res->url()->urlString()->toUTF8NonGCString()
-                          : std::string();
-    std::string method = "GET";
-    if (res->resourceRequest() && res->resourceRequest()->method()) {
-        method = res->resourceRequest()->method()->toUTF8NonGCString();
-    }
+    std::string method = rr->method()->toUTF8NonGCString();
 
     const std::string& sessionId = s->sessionId;
     double ts = (double)longTickCount();
@@ -629,8 +623,8 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
     addStringMember(request, "method", method, alloc);
     // Real request headers (includes any setExtraHTTPHeaders injected earlier).
     rapidjson::Value headers(rapidjson::kObjectType);
-    if (res->resourceRequest()) {
-        const HeaderMap& hm = res->resourceRequest()->resquestHeaderMap();
+    {
+        const HeaderMap& hm = rr->resquestHeaderMap();
         for (const auto& kv : hm) {
             headers.AddMember(
                 rapidjson::Value(kv.first.c_str(), kv.first.size(), alloc),
@@ -644,6 +638,8 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
     if (!postData.empty()) {
         s->networkRequestPostData[requestId] = postData;
         addStringMember(request, "postData", postData, alloc);
+    }
+    if (!postData.empty() || rr->hasBinaryRequestBody()) {
         request.AddMember("hasPostData", true, alloc);
     }
     request.AddMember("initialPriority",
@@ -654,12 +650,16 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
     params.AddMember("request", request, alloc);
     rapidjson::Value initiator(rapidjson::kObjectType);
     initiator.AddMember(
-        "type", rapidjson::Value(isDocument ? "other" : "parser", alloc),
+        "type",
+        rapidjson::Value(isXHR ? "script" : (isDocument ? "other" : "parser"),
+                         alloc),
         alloc);
     params.AddMember("initiator", initiator, alloc);
-    params.AddMember("type",
-                     rapidjson::Value(isDocument ? "Document" : "Other", alloc),
-                     alloc);
+    params.AddMember(
+        "type",
+        rapidjson::Value(isXHR ? "XHR" : (isDocument ? "Document" : "Other"),
+                         alloc),
+        alloc);
     params.AddMember("timestamp", ts, alloc);
     params.AddMember("wallTime", ts, alloc);
     params.AddMember("redirectHasExtraInfo", false, alloc);
@@ -676,16 +676,16 @@ std::string NetworkDomain::onResourceWillBeSent(WebView* wv, Resource* res,
 
 void NetworkDomain::onResourceResponse(WebView* wv,
                                        const std::string& requestId,
-                                       Resource* res, ResourceRequest* rr)
+                                       ResourceRequest* rr, bool isXHR)
 {
     CDPSession* s = sessionForWebView(wv);
-    if (!s || !s->networkEnabled || requestId.empty() || !res || !rr) {
+    if (!s || !s->networkEnabled || requestId.empty()) {
         return;
     }
 
     bool isDocument = rr->requestMode() == RequestMode::Navigate;
-    std::string url = res->url() && res->url()->urlString()
-                          ? res->url()->urlString()->toUTF8NonGCString()
+    std::string url = rr->url() && rr->url()->urlString()
+                          ? rr->url()->urlString()->toUTF8NonGCString()
                           : std::string();
     int status = (int)rr->status();
     std::string mime = rr->responseMimeType()
@@ -705,7 +705,8 @@ void NetworkDomain::onResourceResponse(WebView* wv,
     addStringMember(params, "loaderId", s->loaderId, alloc);
     addStringMember(params, "frameId", s->frameId, alloc);
     params.AddMember("timestamp", ts, alloc);
-    const char* rtype = isDocument ? "Document" : resourceTypeFromMime(mime);
+    const char* rtype =
+        isXHR ? "XHR" : (isDocument ? "Document" : resourceTypeFromMime(mime));
     params.AddMember("type", rapidjson::Value(rtype, alloc), alloc);
     rapidjson::Value response(rapidjson::kObjectType);
     addStringMember(response, "url", url, alloc);

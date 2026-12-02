@@ -43,6 +43,36 @@
 
   for (const line of events)
     testRunner.log(line);
+  const sent = dp.Network.onceRequestWillBeSent(e => e.params.type === 'XHR');
+  const response = dp.Network.onceResponseReceived(e => e.params.type === 'XHR');
+  await session.evaluateAsync(() => new Promise(resolve => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'network-script.js?xhr');
+    xhr.onloadend = () => resolve();
+    xhr.send('local +&=%');
+  }));
+  const {requestId, request} = (await sent).params;
+  const {postData} = (await dp.Network.getRequestPostData({requestId})).result;
+  const contentType = Object.entries(request.headers)
+      .find(([name]) => name.toLowerCase() === 'content-type')[1];
+  testRunner.log(`XHR: ${request.method} ${contentType} ${postData}`);
+  testRunner.log(`XHR response matches request: ${(await response).params.requestId === requestId}`);
+
+  const submissions = [];
+  dp.Network.onRequestWillBeSent(({params}) => {
+    if (params.request.method === 'POST' && params.request.url.endsWith('?form'))
+      submissions.push(params.request);
+  });
+  const navigated = dp.Network.onceRequestWillBeSent(({params}) =>
+      params.type === 'Document' && params.request.method === 'POST');
+  await session.evaluate(() => {
+    const button = document.querySelector('button');
+    button.value = 'go';
+    button.click();
+  });
+  await navigated;
+  testRunner.log(`Form POSTs: ${submissions.length}`);
+  testRunner.log(`Form body: ${submissions[0].postData}`);
   await dp.Network.clearBrowserCache();
   await dp.Network.disable();
   testRunner.completeTest();
