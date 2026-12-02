@@ -30,6 +30,7 @@ public:
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
     virtual bool isAbortSignal() const override;
+    void postInit(ScriptBindingInstance* instance) override;
 
     static AbortSignal* abort(ExecutionContext* executionContext,
                               ScriptValue reason = scriptUndefined());
@@ -40,11 +41,17 @@ public:
     }
     void throwIfAborted();
     void signalAbort(ScriptValue reason);
+    void addListener(EventTarget* target, const String* type,
+                     ScriptValue callback, bool capture, bool once,
+                     Optional<bool> passive);
     EventListener* onabort();
     void setOnabort(EventListener* listener);
 
 private:
+    friend class EventListener;
+    void detachListener(EventListener* listener);
     void setAbortReason(ScriptValue reason);
+    Optional<GCVector<void**>*> m_listenerLinks;
     // A GC-traced JS value also preserves object identity across reason reads.
     ScriptValue m_reason;
 };

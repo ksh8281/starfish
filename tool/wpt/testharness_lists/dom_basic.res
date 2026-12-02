@@ -13,6 +13,18 @@ http://web-platform.test:8000/dom/ranges/Range-constructor.html
 # [auto-fail] http://web-platform.test:8000/dom/ranges/Range-cloneRange.html
 http://web-platform.test:8000/dom/ranges/Range-commonAncestorContainer-2.html
 http://web-platform.test:8000/dom/ranges/Range-comparePoint-2.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-once.any.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-once.any.worker.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-passive.any.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-passive.any.worker.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-signal.any.html
+http://web-platform.test:8000/dom/events/AddEventListenerOptions-signal.any.worker.html
+http://web-platform.test:8000/dom/events/passive-by-default.html
+http://web-platform.test:8000/dom/events/event-handler-attribute-replace-preserves-passive.html
+http://web-platform.test:8000/dom/events/Event-returnValue.html
+http://web-platform.test:8000/dom/events/Event-defaultPrevented-after-dispatch.html
+http://web-platform.test:8000/dom/events/Event-initEvent.html
+http://web-platform.test:8000/dom/events/EventListenerOptions-capture.html
 http://web-platform.test:8000/dom/events/CustomEvent.html
 http://web-platform.test:8000/dom/events/Event-dispatch-order.html
 http://web-platform.test:8000/dom/events/Event-dispatch-order-at-target.html
@@ -22,7 +34,7 @@ http://web-platform.test:8000/dom/events/Event-dispatch-throwing.html
 # [auto-fail] http://web-platform.test:8000/dom/events/Event-dispatch-redispatch.html
 # [auto-fail] http://web-platform.test:8000/dom/events/Event-dispatch-bubbles-true.html
 http://web-platform.test:8000/dom/events/Event-dispatch-omitted-capture.html
-# [auto-fail] http://web-platform.test:8000/dom/events/Event-defaultPrevented.html
+http://web-platform.test:8000/dom/events/Event-defaultPrevented.html
 # [auto-fail] http://web-platform.test:8000/dom/events/EventListener-handleEvent.html
 http://web-platform.test:8000/dom/events/Event-dispatch-propagation-stopped.html
 http://web-platform.test:8000/dom/events/Event-dispatch-target-removed.html

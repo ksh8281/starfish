@@ -386,7 +386,7 @@ void HTMLIFrameElement::childBrowsingContextLoaded()
     String* eventType = starfish()->staticStrings()->m_load.localName();
     Event* e =
         new Event(executionContext(), eventType, EventInit(false, false));
-    dispatchEventByUA(this, e, true);
+    dispatchEventByUA(e);
 }
 
 void HTMLIFrameElement::styleForPresentationAttribute(

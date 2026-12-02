@@ -70,8 +70,26 @@ ScriptEngineInstance::ScriptEngineInstance(const char* locale,
     m_engineInstance->setConfig(c);
 }
 
+// Web IDL interface conversion tests object identity across realms. Other
+// native objects can use Escargot's extraData slot for unrelated payloads.
+void ScriptEngineInstance::registerAbortSignal(
+    Escargot::ExecutionStateRef* state, Escargot::ObjectRef* object)
+{
+    if (!m_abortSignals) {
+        m_abortSignals = Escargot::WeakSetObjectRef::create(state);
+    }
+    m_abortSignals->add(state, object);
+}
+
+bool ScriptEngineInstance::isAbortSignal(Escargot::ExecutionStateRef* state,
+                                         Escargot::ObjectRef* object) const
+{
+    return m_abortSignals && m_abortSignals->has(state, object);
+}
+
 void ScriptEngineInstance::dispose()
 {
+    m_abortSignals = NullOption;
     m_engineInstance = nullptr;
 }
 

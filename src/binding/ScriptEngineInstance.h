@@ -24,6 +24,8 @@ namespace Escargot {
 class VMInstanceRef;
 class ExecutionStateRef;
 class JobRef;
+class WeakSetObjectRef;
+class ObjectRef;
 } // namespace Escargot
 
 namespace Starfish {
@@ -39,6 +41,10 @@ public:
         return m_engineInstance;
     }
 
+    void registerAbortSignal(Escargot::ExecutionStateRef* state,
+                             Escargot::ObjectRef* object);
+    bool isAbortSignal(Escargot::ExecutionStateRef* state,
+                       Escargot::ObjectRef* object) const;
     void dispose();
     void enterIdleMode();
     void drainMicroTaskQueue();
@@ -57,6 +63,7 @@ protected:
     bool m_inDrainMicroTaskQueue;
     size_t m_macroTaskCounter;
     ScriptEngine m_engineInstance;
+    Optional<Escargot::WeakSetObjectRef*> m_abortSignals;
 };
 
 class MicroTaskExecutionManager {

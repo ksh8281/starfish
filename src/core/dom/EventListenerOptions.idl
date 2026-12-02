@@ -1,0 +1,10 @@
+// https://dom.spec.whatwg.org/#dictdef-addeventlisteneroptions
+dictionary EventListenerOptions {
+  boolean capture = false;
+};
+
+dictionary AddEventListenerOptions : EventListenerOptions {
+  boolean once = false;
+  [HasFlag] boolean passive;
+  [HasFlag] AbortSignal signal;
+};

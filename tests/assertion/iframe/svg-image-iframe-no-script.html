@@ -1,6 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>An iframe inside an SVG image runs no script</title>
+<body>
 <script>
 if (typeof testEnd !== 'function') {
   var __pass = 0, __fail = 0, __firstError = '';
@@ -45,7 +46,18 @@ var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">' +
   '</div></foreignObject></svg>';
 
 var img = new Image();
+var documentSawImageLoad = false;
+var windowSawImageLoad = false;
+document.addEventListener('load', function (event) {
+  if (event.target === img) documentSawImageLoad = true;
+}, true);
+window.addEventListener('load', function (event) {
+  if (event.target === img) windowSawImageLoad = true;
+}, true);
+document.body.appendChild(img);
 img.onload = function () {
+  console.assert(documentSawImageLoad, 'document captures the image load');
+  console.assert(!windowSawImageLoad, 'the image load path ends at document');
   setTimeout(function () {
     console.assert(messages.length === 0,
                    'script ran inside the SVG image: ' + messages.join(','));

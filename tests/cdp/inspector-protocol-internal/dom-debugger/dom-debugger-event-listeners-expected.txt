@@ -1,4 +1,4 @@
 Tests DOMDebugger.getEventListeners
-click: useCapture=false
-keydown: useCapture=true
+click: useCapture=false, passive=false, once=false
+keydown: useCapture=true, passive=true, once=true
 window has none of them: true

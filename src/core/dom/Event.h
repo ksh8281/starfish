@@ -224,9 +224,23 @@ public:
         m_composed = composed;
     }
 
+    bool returnValue() const
+    {
+        return !m_defaultPrevented;
+    }
+    void setReturnValue(bool value)
+    {
+        if (!value) {
+            preventDefault();
+        }
+    }
+    void setInPassiveListener(bool passive)
+    {
+        m_inPassiveListener = passive;
+    }
     void preventDefault()
     {
-        if (m_cancelable) {
+        if (m_cancelable && !m_inPassiveListener) {
             m_defaultPrevented = true; // canceled flag
         }
     }
@@ -265,11 +279,15 @@ public:
 
     void initEvent(String* type, bool bubbles, bool cancelable)
     {
+        if (isDispatched()) {
+            return;
+        }
+        m_target = nullptr;
         m_type = type;
         m_bubbles = bubbles;
         m_cancelable = cancelable;
         m_isTrusted = false;
-        m_propagationStopped = false;
+        unsetPropagation();
         m_defaultPrevented = false;
     }
 
@@ -302,6 +320,7 @@ private:
     bool m_bubbles;
     bool m_cancelable;
     bool m_defaultPrevented; // canceled flag
+    bool m_inPassiveListener = false;
     bool m_composed;
 
     bool m_isTrusted;

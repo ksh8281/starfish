@@ -87,14 +87,38 @@ public:
         return m_isNeedToParse;
     }
 
+    bool once() const
+    {
+        return m_once;
+    }
+
+    void setOnce(bool once)
+    {
+        m_once = once;
+    }
+
     bool isRemoved() const
     {
         return m_removed;
     }
 
-    void markRemoved() const
+    void markRemoved();
+    bool passive() const
     {
-        m_removed = true;
+        return m_passive;
+    }
+    void setPassive(bool passive)
+    {
+        m_passive = passive;
+    }
+    void replaceAttributeCallback(const EventListener& replacement)
+    {
+        m_isNeedToParse = replacement.m_isNeedToParse;
+        if (m_isNeedToParse) {
+            m_scriptStringNeedToParse = replacement.m_scriptStringNeedToParse;
+        } else {
+            m_listener = replacement.m_listener;
+        }
     }
 
     ScriptValue scriptValue() const;
@@ -103,31 +127,40 @@ public:
 protected:
     bool m_isAttribute : 1;
     bool m_capture : 1;
+    bool m_once : 1;
     mutable bool m_isNeedToParse : 1;
-    mutable bool m_removed : 1;
+    bool m_removed : 1;
+    bool m_passive : 1;
+    bool m_hasSignal : 1;
 
     union {
         mutable AttributeStringEventFunctionData* m_scriptStringNeedToParse;
         mutable ScriptValue m_listener;
     };
 
-private:
-    EventListener(ScriptValue fn, bool isAttribute = false,
-                  bool useCapture = false)
+    EventListener(ScriptValue fn, bool isAttribute, bool useCapture,
+                  bool hasSignal = false)
         : m_isAttribute(isAttribute)
         , m_capture(useCapture)
+        , m_once(false)
         , m_isNeedToParse(false)
         , m_removed(false)
+        , m_passive(false)
+        , m_hasSignal(hasSignal)
         , m_listener(fn)
     {
     }
 
+private:
     EventListener(String* scriptString, EventTarget* target,
                   bool isAttribute = false, bool useCapture = false)
         : m_isAttribute(isAttribute)
         , m_capture(useCapture)
+        , m_once(false)
         , m_isNeedToParse(true)
         , m_removed(false)
+        , m_passive(false)
+        , m_hasSignal(false)
         , m_scriptStringNeedToParse(
               new AttributeStringEventFunctionData(target, scriptString))
     {
@@ -159,7 +192,7 @@ public:
     bool hasListenerForTypeOnPath(const String* eventType);
 
     bool addEventListener(const String* eventType, EventListener* listener,
-                          bool useCapture = false);
+                          bool useCapture = false, Optional<bool> passive = {});
     bool removeEventListener(const String* eventType, EventListener* listener,
                              bool useCapture = false);
 
@@ -224,6 +257,11 @@ public:
 
     void clearEventListeners()
     {
+        for (auto& entry : m_eventListeners) {
+            for (auto* listener : *entry.second) {
+                listener->markRemoved();
+            }
+        }
         m_eventListeners.clear();
     }
 

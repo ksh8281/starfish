@@ -13,6 +13,22 @@ window.setTimeout(function() {
   simulateClick(10, 10);
   window.setTimeout(function() {
     testAssert(cb.checked == false)
+    cb.focus();
+    simulateKeyDown("Space");
+    console.assert(!cb.checked, "Space waits for keyup");
+    simulateKeyUp("Space");
+    console.assert(cb.checked, "Space clicks the focused checkbox");
+    for (const cancel of ["keydown", "keyup"]) {
+      cb.addEventListener(cancel, event => event.preventDefault(), { once: true });
+      simulateKeyDown("Space");
+      simulateKeyUp("Space");
+      console.assert(cb.checked, "Canceling " + cancel + " prevents activation");
+    }
+    simulateKeyDown("Space");
+    cb.blur();
+    cb.focus();
+    simulateKeyUp("Space");
+    console.assert(cb.checked, "Changing focus cancels pending activation");
     testEnd()
   }, 500);
 }, 500);

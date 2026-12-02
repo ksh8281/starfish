@@ -2495,7 +2495,7 @@ void invokeTestStartFunction(ScriptBindingInstance* instance)
 
 void throwScriptTypeError(ScriptBindingInstance* instance, String* message)
 {
-    throwScriptException(instance, toJSString(message));
+    throwScriptException(instance, scriptTypeError(instance, message));
 }
 
 void throwScriptException(ScriptBindingInstance* instance, ScriptValue e)

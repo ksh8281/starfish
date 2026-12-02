@@ -5,7 +5,24 @@ http://web-platform.test:8000/html/webappapis/timers/timer-nesting-not-inherited
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/webappapis/structured-clone/structured-clone.any.html
 http://web-platform.test:8000/html/webappapis/system-state-and-capabilities/the-navigator-object/navigator-indexed.html
 http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/body-element-synthetic-errorevent.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/body-element-synthetic-event.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/document-synthetic-errorevent.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/document-synthetic-event.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/frameset-element-synthetic-errorevent.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/frameset-element-synthetic-event.html
+# [auto-fail:TIMEOUT] http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/script-element.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/synthetic-errorevent-click.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/synthetic-errorevent-click.worker.html
 http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/window-synthetic-errorevent.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/window-synthetic-event.html
+# [auto-fail:TIMEOUT] http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/worker.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-synthetic-errorevent.worker.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-synthetic-event.worker.html
+http://web-platform.test:8000/html/webappapis/scripting/events/eventhandler-cancellation.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/window-runtime-error.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-runtime-error.worker.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/body-onerror-runtime-error.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/window-onerror-runtime-error.html
 # [auto-fail] http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/window-onerror-runtime-error-throw.html
 http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/runtime-error-same-origin-with-hash.html
 http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/runtime-error-same-origin.html

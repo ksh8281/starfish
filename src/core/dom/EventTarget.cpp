@@ -30,6 +30,7 @@
 #include "core/page/Window.h"
 #include "core/page/BrowsingContext.h"
 #include "core/dom/Element.h"
+#include "core/dom/HTMLElement.h"
 #include "core/dom/ShadowRoot.h"
 #include "core/dom/HTMLSlotElement.h"
 
@@ -154,8 +155,35 @@ Optional<GCVector<EventListener*>*> EventTarget::getEventListeners(
     return nullptr;
 }
 
+// https://dom.spec.whatwg.org/#default-passive-value
+static bool defaultPassiveValue(EventTarget* target, const String* type)
+{
+#if defined(STARFISH_WEBWORKER_NOT_HOST)
+    if (!type->equals("touchstart") && !type->equals("touchmove") &&
+        !type->equals("wheel") && !type->equals("mousewheel")) {
+        return false;
+    }
+    if (target->isWindow()) {
+        return true;
+    }
+    if (target->isNode()) {
+        auto* node = target->asNode();
+        if (node->isDocument()) {
+            return true;
+        }
+        if (node->isElement()) {
+            auto* document = node->ownerDocument();
+            return node == document->documentElement() ||
+                   node == document->body();
+        }
+    }
+#endif
+    return false;
+}
+
 bool EventTarget::addEventListener(const String* eventType,
-                                   EventListener* listener, bool useCapture)
+                                   EventListener* listener, bool useCapture,
+                                   Optional<bool> passive)
 {
     if (!listener) {
         return false;
@@ -189,6 +217,8 @@ bool EventTarget::addEventListener(const String* eventType,
             return false;
         }
     }
+    listener->setPassive(passive ? passive.value()
+                                 : defaultPassiveValue(this, eventType));
     v->push_back(listener);
     // STARFISH_LOG_INFO("EventTarget::addEventListener - Added \"%s[%lu]\"",
     // eventType.string()->toUTF8NonGCString().data(), v->size() - 1);
@@ -308,6 +338,10 @@ void EventTarget::dispatchEventIdleTimeByUA(EventTarget* origin, Event* event,
 bool EventTarget::dispatchEvent(Event* event)
 {
     // https://www.w3.org/TR/dom/#dom-eventtarget-dispatchevent
+    if (event->isDispatched()) {
+        throw new DOMException(executionContext(),
+                               DOMException::INVALID_STATE_ERR, nullptr);
+    }
     event->setIsTrusted(false);
     return dispatchEvent(this, event);
 }
@@ -381,7 +415,14 @@ static void invokeEventListeners(EventTarget* target, Event* event,
         }
         if (listener->capture() == capture && !listener->isRemoved()) {
             event->setCurrentTarget(target);
+            // DOM's inner invoke removes a once listener before calling it so
+            // a nested dispatch observes the updated listener list.
+            if (listener->once()) {
+                target->removeEventListener(event->type(), listener, capture);
+            }
+            event->setInPassiveListener(listener->passive());
             listener->call(event);
+            event->setInPassiveListener(false);
         }
     }
 }
@@ -629,9 +670,14 @@ bool EventTarget::dispatchEvent(EventTarget* origin, Event* event)
                 eventPath.push_back(makeEventPathStruct(
                     origin, eventTarget, originalRelatedTarget, false,
                     thisSlotInClosedTree));
-                eventPath.push_back(makeEventPathStruct(
-                    origin, eventTarget->asDocument()->window(),
-                    originalRelatedTarget, false, false));
+                // A load event reaches capture listeners on the document,
+                // where its event path ends (DOM, Document's get the parent).
+                // https://dom.spec.whatwg.org/#concept-document
+                if (!event->type()->equals("load")) {
+                    eventPath.push_back(makeEventPathStruct(
+                        origin, node->asDocument()->window(),
+                        originalRelatedTarget, false, false));
+                }
                 break;
             }
             // Path-shortening stop point (see stopAfterNode above): the
@@ -847,6 +893,7 @@ bool EventTarget::dispatchEvent(EventTarget* origin, Event* event)
 
 bool EventTarget::dispatchEventForTarget(EventTarget* origin, Event* event)
 {
+    event->setIsDispatched(true);
     event->setTarget(origin);
     event->setEventPhase(Event::AT_TARGET);
     // Same at-target order as the full dispatch above: capture listeners,
@@ -857,6 +904,9 @@ bool EventTarget::dispatchEventForTarget(EventTarget* origin, Event* event)
     if (!event->stopPropagationValue()) {
         invokeEventListeners(this, event, false);
     }
+    event->setIsDispatched(false);
+    event->unsetPropagation();
+    event->setCurrentTarget(nullptr);
     event->setEventPhase(Event::NONE);
     return (event->cancelable() && event->defaultPrevented()) ? false : true;
 }
@@ -879,7 +929,11 @@ bool EventTarget::setAttributeEventListener(const String* eventType,
                                             EventListener* listener)
 {
     STARFISH_ASSERT(listener->isAttribute());
-    clearAttributeEventListener(eventType);
+    if (auto* existing = getAttributeEventListener(eventType)) {
+        // HTML keeps the same listener when an active handler changes value.
+        existing->replaceAttributeCallback(*listener);
+        return true;
+    }
     return addEventListener(eventType, listener, false);
 }
 

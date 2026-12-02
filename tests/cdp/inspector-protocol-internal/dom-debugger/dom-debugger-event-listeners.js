@@ -1,12 +1,12 @@
 // Lists the event listeners of a node with DOMDebugger.getEventListeners,
-// with the capture flag each was registered with.
+// including the options in each active registration.
 (async function(/** @type {import('test_runner').TestRunner} */ testRunner) {
   const {dp} = await testRunner.startHTML(`
       <button id="b">b</button>
       <script>
         const b = document.getElementById('b');
         b.addEventListener('click', function onClick() {});
-        b.addEventListener('keydown', () => {}, true);
+        b.addEventListener('keydown', () => {}, {capture: true, passive: true, once: true});
       </script>`,
       'Tests DOMDebugger.getEventListeners');
   const objectOf = async expression =>
@@ -16,7 +16,7 @@
       {objectId: await objectOf('b')})).result;
   listeners.sort((x, y) => x.type.localeCompare(y.type));
   for (const l of listeners)
-    testRunner.log(`${l.type}: useCapture=${l.useCapture}`);
+    testRunner.log(`${l.type}: useCapture=${l.useCapture}, passive=${l.passive}, once=${l.once}`);
 
   const onWindow = (await dp.DOMDebugger.getEventListeners(
       {objectId: await objectOf('window')})).result.listeners;
