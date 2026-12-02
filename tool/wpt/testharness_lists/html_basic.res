@@ -165,6 +165,10 @@ http://web-platform.test:8000/html/semantics/forms/the-option-element/option-tex
 http://web-platform.test:8000/html/semantics/forms/the-option-element/option-text-backslash.html
 http://web-platform.test:8000/html/semantics/forms/the-option-element/option-selected.html
 http://web-platform.test:8000/html/semantics/forms/the-option-element/option-form.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/the-input-element/text.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/telephone.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/password.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/url.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/the-input-element/email.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/clone.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/the-input-element/valueMode.html
@@ -175,16 +179,10 @@ http://web-platform.test:8000/html/semantics/forms/attributes-common-to-form-con
 http://web-platform.test:8000/html/semantics/forms/attributes-common-to-form-controls/dirname-rtl-auto.html
 http://web-platform.test:8000/html/semantics/forms/attributes-common-to-form-controls/dirname-rtl-inherited.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/search_input.html
-http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html
-http://web-platform.test:8000/html/semantics/forms/the-input-element/number.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/range.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/range-2.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/required_attribute.html
 # [auto-fail] http://web-platform.test:8000/html/semantics/forms/the-input-element/pattern_attribute.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/the-input-element/text.html
-http://web-platform.test:8000/html/semantics/forms/the-input-element/telephone.html
-http://web-platform.test:8000/html/semantics/forms/the-input-element/password.html
-http://web-platform.test:8000/html/semantics/forms/the-input-element/url.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-width.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-type-button.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-labels.html
@@ -577,3 +575,5 @@ http://web-platform.test:8000/html/webappapis/timers/negative-setinterval.any.wo
 http://web-platform.test:8000/html/browsers/the-window-object/named-access-on-the-window-object/nested-context.html
 http://web-platform.test:8000/html/browsers/the-window-object/named-access-on-the-window-object/existing-prop.html
 http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html
+http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/number.html

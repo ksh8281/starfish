@@ -214,6 +214,22 @@ function testArrayAndError() {
                    "an error message accessor is never invoked");
 }
 
+async function testFiles() {
+    const input = document.createElement("input");
+    console.assert(input.files === null, "text inputs have no FileList");
+    input.type = "file";
+    const list = input.files;
+    const file = new File(["contents"], "name.txt", {type: "text/plain", lastModified: 42});
+    const copy = structuredClone({list, file, again: file});
+    console.assert(input.files === list && list instanceof FileList &&
+                   copy.list instanceof FileList && copy.list !== list &&
+                   copy.list.item(0) === null, "empty FileList has stable identity");
+    console.assert(copy.file instanceof File && copy.again === copy.file &&
+                   copy.file.name === file.name && copy.file.lastModified === 42 &&
+                   copy.file.type === file.type && await copy.file.text() === "contents",
+                   "File metadata and bytes survive cloning");
+}
+
 function testResizableBuffer() {
     const buffer = new ArrayBuffer(8, {maxByteLength: 32});
     const fixed = new Uint8Array(buffer, 4, 2);
@@ -227,6 +243,94 @@ function testResizableBuffer() {
     console.assert(buffer.byteLength === 0 && copies.tracking.buffer === copies.fixed.buffer &&
                    copies.tracking.length === 12 && copies.fixed.length === 2,
                    "fixed and tracking views share the transferred resizable buffer");
+}
+
+async function testTransferableStream() {
+    let controller;
+    const stream = new ReadableStream({start(c) { controller = c; }});
+    controller.enqueue({n: 1});
+    const reader = structuredClone(stream, {transfer: [stream]}).getReader();
+    console.assert(stream.locked &&
+                   name(caught(() => stream.getReader())) === "TypeError",
+                   "transfer locks the source stream");
+    const first = await reader.read();
+    const second = reader.read();
+    controller.enqueue({n: 2});
+    controller.close();
+    console.assert(first.value.n === 1 && (await second).value.n === 2 &&
+                   (await reader.read()).done, "transferred stream delivers both chunks and closes");
+
+    const values = [undefined, null, false, 0];
+    const primitives = new ReadableStream({start(c) {
+        for (const value of values) c.enqueue(value);
+        c.close();
+    }});
+    const transferred = structuredClone(primitives, {transfer: [primitives]}).getReader();
+    for (const value of values) {
+        const result = await transferred.read();
+        console.assert(!result.done && result.value === value, "transferred primitive chunk");
+    }
+    console.assert((await transferred.read()).done, "only the final read signals closure");
+
+    const closed = new ReadableStream({start(c) { c.close(); }});
+    const copy = structuredClone(closed, {transfer: [closed]});
+    console.assert(closed.locked, "transferring an already closed stream locks it immediately");
+    console.assert((await copy.getReader().read()).done && !closed.locked,
+                   "pipe shutdown releases the closed source");
+}
+
+async function testStreamDemand() {
+    console.assert(new ReadableStream(undefined, {highWaterMark: 0}) instanceof ReadableStream &&
+                   name(caught(() => new ReadableStream(0))) === "TypeError",
+                   "the optional source accepts undefined and requires an object when supplied");
+    const strategy = new ByteLengthQueuingStrategy({highWaterMark: 4});
+    Object.defineProperty(Number.prototype, "byteLength", {
+        configurable: true,
+        get() { "use strict"; return this; }
+    });
+    try {
+        console.assert(strategy.size(3) === 3, "byteLength getters receive the primitive chunk");
+    } finally {
+        delete Number.prototype.byteLength;
+    }
+    let finishStart, finishPull, controller;
+    let calls = 0, active = 0, maxActive = 0;
+    const stream = new ReadableStream({
+        start(c) {
+            controller = c;
+            return {then(resolve) { finishStart = resolve; }};
+        },
+        pull(c) {
+            ++calls;
+            maxActive = Math.max(maxActive, ++active);
+            c.enqueue({byteLength: 6});
+            return new Promise(resolve => {
+                finishPull = () => { --active; resolve(); };
+            });
+        }
+    }, strategy);
+    const turn = () => new Promise(resolve => setTimeout(resolve, 0));
+    const reader = stream.getReader();
+    const read = reader.read();
+    await turn();
+    console.assert(calls === 0, "pull waits for a thenable returned by start");
+    finishStart();
+    await read;
+    console.assert(calls === 1, "a pending read gets its chunk from the first pull");
+    finishPull();
+    await turn();
+    console.assert(calls === 2 && maxActive === 1 && controller.desiredSize === -2,
+                   "pulls are serialized and the queue counts bytes");
+    finishPull();
+    controller.close();
+    await reader.read();
+    console.assert(controller.desiredSize === 0 && (await reader.read()).done,
+                   "the last queued chunk drains before the stream closes");
+
+    const reason = new Error("source failed");
+    const failed = new ReadableStream({pull() { return Promise.reject(reason); }});
+    const failure = await failed.getReader().read().catch(error => error);
+    console.assert(failure === reason, "a rejected pull reaches the pending read");
 }
 
 async function testCanvasTransfer() {
@@ -259,7 +363,7 @@ async function testCanvasTransfer() {
 
 testArrayAndError();
 testResizableBuffer();
-Promise.all([testWorker(), indexedDBPut(), testCanvasTransfer()]).then(() => testEnd(), (error) => {
+Promise.all([testWorker(), indexedDBPut(), testFiles(), testTransferableStream(), testStreamDemand(), testCanvasTransfer()]).then(() => testEnd(), (error) => {
     console.assert(false, "unexpected exception " + error);
     testEnd();
 });

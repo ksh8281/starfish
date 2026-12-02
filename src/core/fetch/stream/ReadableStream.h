@@ -22,9 +22,13 @@
 
 #include "binding/ScriptWrappable.h"
 
+#include "core/serialize/Serializer.h"
+
 namespace Starfish {
 
 class ReadableStreamDefaultController;
+class MessagePort;
+class ReadRequest;
 class ReadableStreamDefaultReader;
 class ReadableStreamBuffer;
 enum class BodyType;
@@ -41,15 +45,18 @@ struct PendingBodyPromise : public gc {
     }
 };
 
-class ReadableStream : public ScriptWrappable {
+class ReadableStream : public ScriptWrappable, public Transferable {
 public:
+    bool isTransferable() const override;
+    Transferable* toTransferable() const override;
+    TransferedData* transfer() override;
+    void transferReceive(TransferedData*) override;
     enum State : uint8_t { Readable, Closed, Errored };
 
     ReadableStream(ExecutionContext* executionContext);
     ReadableStream(ExecutionContext* executionContext,
-                   ScriptObject underlyingSource);
-    ReadableStream(ExecutionContext* executionContext,
-                   ScriptObject underlyingSource, ScriptValue options);
+                   Optional<ScriptObject> underlyingSource,
+                   ScriptValue options);
 
     void* operator new(size_t size);
     void* operator new[](size_t size) = delete;
@@ -74,21 +81,30 @@ public:
         return m_streamBuffer;
     }
 
+    bool hasScriptSource() const
+    {
+        return m_source.hasValue();
+    }
+    Optional<double> desiredSize() const;
     bool locked();
     void lock();
     void releaseLock();
     bool isDisturbedOrLocked();
-    Promise* cancel();
+    Promise* cancel(ScriptValue reason = scriptUndefined());
     void close();
+    void appendBodyChunk(ScriptValue chunk);
+    bool bodyComplete() const;
+    void error(ScriptValue reason);
+    ScriptValue storedError() const;
+    void requestChunk(ReadRequest* request);
+    void cancelSource(ScriptValue reason);
+    bool enqueueScriptChunk(ScriptValue chunk);
+    void deliverTransferMessage(MessagePort* port, bool sender, unsigned type,
+                                ScriptValue value);
     void resolveData(Promise* promise, ExecutionContext* executionContext,
                      BodyType type);
-    void addPendingBodyPromise(Promise* promise,
-                               ExecutionContext* executionContext,
-                               BodyType type)
-    {
-        m_pendingBodyPromises.push_back(
-            new PendingBodyPromise(promise, executionContext, type));
-    }
+    void addPendingBodyPromise(Promise* promise, ExecutionContext* context,
+                               BodyType type);
 
     DEFINE_GETTER_SETTER(State, state, State);
     DEFINE_GETTER_SETTER(bool, disturbed, Disturbed);
@@ -99,6 +115,14 @@ private:
     ReadableStreamDefaultReader* m_reader;
     ReadableStreamBuffer* m_streamBuffer;
     GCVector<PendingBodyPromise*> m_pendingBodyPromises;
+    struct SourceState;
+    class TransferSender;
+    void pullIfNeeded();
+    void observeSourceResult(ScriptValue result);
+    void sourceFulfilled();
+    Optional<SourceState*> m_source;
+    Optional<ScriptValue> m_error;
+    Optional<TransferSender*> m_transferSender;
     State m_state;
     bool m_disturbed;
 
@@ -108,6 +132,9 @@ private:
                    GC_WORD_OFFSET(ReadableStream, m_object)); // ScriptWrappable
         GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_controller));
         GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_reader));
+        GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_source));
+        GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_error));
+        GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_transferSender));
         GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_streamBuffer));
         GC_set_bit(desc, GC_WORD_OFFSET(ReadableStream, m_pendingBodyPromises));
     }
