@@ -4,6 +4,8 @@ http://web-platform.test:8000/html/webappapis/timers/setinterval-settimeout-clam
 http://web-platform.test:8000/html/webappapis/timers/timer-nesting-not-inherited-in-microtask.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/webappapis/structured-clone/structured-clone.any.html
 http://web-platform.test:8000/html/webappapis/system-state-and-capabilities/the-navigator-object/navigator-indexed.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/body-element-synthetic-errorevent.html
+http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-processing-algorithm-error/window-synthetic-errorevent.html
 # [auto-fail] http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/window-onerror-runtime-error-throw.html
 http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/runtime-error-same-origin-with-hash.html
 http://web-platform.test:8000/html/webappapis/scripting/processing-model-2/runtime-error-same-origin.html
@@ -144,10 +146,14 @@ http://web-platform.test:8000/html/semantics/forms/the-option-element/option-tex
 http://web-platform.test:8000/html/semantics/forms/the-option-element/option-selected.html
 http://web-platform.test:8000/html/semantics/forms/the-option-element/option-form.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/search_input.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/number.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/range.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/range-2.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/required_attribute.html
 # [auto-fail] http://web-platform.test:8000/html/semantics/forms/the-input-element/pattern_attribute.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/telephone.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/password.html
+http://web-platform.test:8000/html/semantics/forms/the-input-element/url.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-width.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-type-button.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-labels.html
@@ -537,3 +543,4 @@ http://web-platform.test:8000/html/webappapis/timers/negative-settimeout.any.htm
 http://web-platform.test:8000/html/webappapis/timers/negative-settimeout.any.worker.html
 http://web-platform.test:8000/html/webappapis/timers/negative-setinterval.any.html
 http://web-platform.test:8000/html/webappapis/timers/negative-setinterval.any.worker.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html
