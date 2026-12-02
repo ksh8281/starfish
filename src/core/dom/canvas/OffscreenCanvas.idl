@@ -3,8 +3,7 @@
 [STARFISH_ENABLE_CANVAS]
 enum OffscreenRenderingContextId { "2d", "bitmaprenderer", "webgl", "webgl2", "webgpu" };
 
-// The display-independent 2D surface currently uses the window renderer.
-[STARFISH_ENABLE_CANVAS, Exposed=Window,
+[STARFISH_ENABLE_CANVAS, Exposed=(Window,Worker), Transferable,
  CustomConstructor([EnforceRange] unsigned long long width, [EnforceRange] unsigned long long height),
  ConstructorCallWith=ExecutionContext]
 interface OffscreenCanvas : EventTarget {

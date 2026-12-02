@@ -458,7 +458,7 @@ WebView::WebView(Starfish* starfish, const char* locale, const char* timezoneID,
     });
 
     m_platformFontSelector = PlatformFontSelector::create(this);
-    m_platformFontCache = PlatformFontCache::create(this);
+    m_platformFontCache = PlatformFontCache::create();
 
     // saidly.. few port layer needs this variable
     m_publicLayerUserDataMap["__internalWebContainerImplementLayerVariable"] =

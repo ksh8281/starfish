@@ -30,13 +30,36 @@
 #include <hb-ft.h>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include "core/modules/canvas/font/Font.h"
 #include "FontImplCairo.h"
 #include "core/style/UnitHelper.h"
 
 namespace Starfish {
 
-FT_Library g_freeTypeInstance;
+static std::mutex fontFaceMutex;
+static FT_Library freeTypeLibrary()
+{
+    static const FT_Library library = [] {
+        FT_Library result;
+        FT_Error error = FT_Init_FreeType(&result);
+        CHECK_ERROR;
+        return result;
+    }();
+    return library;
+}
+
+FT_Error openFontFace(const char* path, FT_Face* face)
+{
+    std::lock_guard<std::mutex> lock(fontFaceMutex);
+    return FT_New_Face(freeTypeLibrary(), path, 0, face);
+}
+
+FT_Error openMemoryFontFace(const uint8_t* data, size_t size, FT_Face* face)
+{
+    std::lock_guard<std::mutex> lock(fontFaceMutex);
+    return FT_New_Memory_Face(freeTypeLibrary(), data, size, 0, face);
+}
 
 FcConfig* cairoFontConfig()
 {
@@ -85,6 +108,7 @@ void FontFaceImplCairo::clearNativeResources()
         m_hbFace = nullptr;
     }
     if (m_face) {
+        std::lock_guard<std::mutex> lock(fontFaceMutex);
         FT_Done_Face(m_face);
         m_face = nullptr;
     }
@@ -106,14 +130,10 @@ typedef GCUnorderedMap<UTF8StringDataNonGCStd, FontFaceImplCairo*>
 static thread_local SystemFontFaceMap* g_systemFontFaces;
 static thread_local size_t g_systemFontFaceUserCount;
 
-PlatformFontSelectorImplCairo::PlatformFontSelectorImplCairo(WebView* wv)
+PlatformFontSelectorImplCairo::PlatformFontSelectorImplCairo(
+    Optional<WebView*> wv)
     : PlatformFontSelector(wv)
 {
-    if (!g_freeTypeInstance) {
-        FT_Error error;
-        error = FT_Init_FreeType(&g_freeTypeInstance);
-        CHECK_ERROR;
-    }
     if (g_systemFontFaceUserCount++ == 0) {
         // NoGC keeps this thread-local map uncollectable and scanned.
         // The collector follows its GC-allocated buckets to the font faces.
@@ -141,7 +161,7 @@ PlatformFontFace* PlatformFontSelectorImplCairo::loadFontFace(
     hb_font_t* hbFace;
 
     FT_Error error;
-    error = FT_New_Face(g_freeTypeInstance, (char*)path.data(), 0, &face);
+    error = openFontFace(path.c_str(), &face);
     CHECK_ERROR;
     FT_Set_Pixel_Sizes(face, 0, 16);
     hbFace = hb_ft_font_create(face, [](void* userData) {});
@@ -163,12 +183,12 @@ void PlatformFontSelectorImplCairo::clearCache()
     }
 }
 
-PlatformFontSelector* PlatformFontSelector::create(WebView* webView)
+PlatformFontSelector* PlatformFontSelector::create(Optional<WebView*> webView)
 {
     return new PlatformFontSelectorImplCairo(webView);
 }
 
-PlatformFontCache* PlatformFontCache::create(WebView* webView)
+PlatformFontCache* PlatformFontCache::create()
 {
     return new PlatformFontCacheImplCairo();
 }
@@ -178,8 +198,7 @@ PlatformFontFace* PlatformFontFace::create(const uint8_t* data, size_t dataLen)
     uint8_t* newBuf = new uint8_t[dataLen];
     memcpy(newBuf, data, dataLen);
     FT_Face face;
-    FT_Error error =
-        FT_New_Memory_Face(g_freeTypeInstance, newBuf, dataLen, 0, &face);
+    FT_Error error = openMemoryFontFace(newBuf, dataLen, &face);
     if (error) {
         delete[] newBuf;
         return nullptr;
@@ -321,10 +340,10 @@ FontImplCairo::loadGlyph(char32_t ch, char32_t variationSelector)
     FcPatternAddCharSet(pattern, FC_CHARSET, fontConfigCharSet);
     FcCharSetDestroy(fontConfigCharSet);
 
-    UTF8StringDataNonGCStd defaultFamilyName = m_fontSelector->webView()
-                                                   ->initialFontFamilyDatas()[1]
-                                                   .m_familyName.string()
-                                                   ->toUTF8NonGCString();
+    UTF8StringDataNonGCStd defaultFamilyName =
+        m_fontSelector->platformFontSelector()
+            ->defaultFamilyName()
+            ->toUTF8NonGCString();
     if (!FcPatternAddString(pattern, FC_FAMILY,
                             (const FcChar8*)defaultFamilyName.data())) {
         FcPatternDestroy(pattern);
@@ -758,7 +777,7 @@ bool charMayContainsGraphicSymbol(char32_t ch)
     return unicodeBlockContainsGraphicSymbol(ublock);
 }
 
-FontSelector* FontSelector::create(Document* document,
+FontSelector* FontSelector::create(Optional<Document*> document,
                                    PlatformFontSelector* platformFontSelector,
                                    PlatformFontCache* platformFontCache)
 {

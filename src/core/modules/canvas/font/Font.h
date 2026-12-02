@@ -263,14 +263,14 @@ protected:
 
 class PlatformFontSelector : public gc {
 public:
-    PlatformFontSelector(WebView* wv)
+    PlatformFontSelector(Optional<WebView*> wv)
     {
         m_webView = wv;
     }
     virtual ~PlatformFontSelector()
     {
     }
-    static PlatformFontSelector* create(WebView* webView);
+    static PlatformFontSelector* create(Optional<WebView*> webView);
     virtual UTF8StringDataNonGCStd findFont(
         const UTF8StringDataNonGCStd& familyName, bool isGenericName,
         char style = 0, char weight = 4)
@@ -287,20 +287,17 @@ public:
     {
     }
 
-    WebView* webView()
-    {
-        return m_webView;
-    }
+    String* defaultFamilyName() const;
 
 protected:
-    WebView* m_webView;
+    Optional<WebView*> m_webView;
 };
 
 class PlatformFontCache : public gc {
     friend class FontSelector;
 
 public:
-    static PlatformFontCache* create(WebView* wv);
+    static PlatformFontCache* create();
     virtual ~PlatformFontCache()
     {
     }
@@ -324,7 +321,7 @@ protected:
         m_loadedPlatformFonts;
 };
 
-class FontSelector : public DocumentHoldable, public gc {
+class FontSelector : public gc {
     friend class Starfish;
     friend class Font;
 
@@ -359,11 +356,12 @@ public:
         m_webFontLocalSrcCache.clear();
     }
 
-    static FontSelector* create(Document* document,
+    static FontSelector* create(Optional<Document*> document,
                                 PlatformFontSelector* platformFontSelector,
                                 PlatformFontCache* platformFontCache);
 
 protected:
+    Optional<Document*> m_document;
     PlatformFontSelector* m_platformFontSelector;
     PlatformFontCache* m_platformFontCache;
 
@@ -372,9 +370,10 @@ protected:
     GCUnorderedMap<UTF8StringDataNonGCStd, PlatformFontFace*>
         m_webFontLocalSrcCache;
 
-    FontSelector(Document* document, PlatformFontSelector* platformFontSelector,
+    FontSelector(Optional<Document*> document,
+                 PlatformFontSelector* platformFontSelector,
                  PlatformFontCache* platformFontCache)
-        : DocumentHoldable(document)
+        : m_document(document)
     {
         m_platformFontSelector = platformFontSelector;
         m_platformFontCache = platformFontCache;

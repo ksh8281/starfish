@@ -48,5 +48,34 @@
   testRunner.log(`synthesizePinchGesture answers: ${!pinch.error}`);
 
   testRunner.log(`events: ${await page('[...seen].sort().join(" ")')}`);
+  await dp.Runtime.evaluate({awaitPromise: true, expression: `
+    window.scrollTo(0, 0);
+    new Promise(loaded => {
+      const frame = document.createElement('iframe');
+      frame.name = 'inputTestFrame';
+      frame.scrolling = 'no';
+      frame.style.cssText = 'position:fixed;left:0;top:0;width:120px;height:60px;border:0;z-index:10';
+      frame.src = 'data:text/html,' + encodeURIComponent(
+          '<body style="margin:0"><button style="width:120px;height:60px" ' +
+          'onclick="parent.postMessage(parent.frames[window.name] === window, &quot;*&quot;)">click</button>');
+      window.frameClick = new Promise(resolve => {
+        window.addEventListener('message', e => {
+          if (e.source === frame.contentWindow)
+            resolve(e.data && window.frames[frame.name] === frame.contentWindow);
+        });
+      });
+      document.addEventListener('load', function onLoad(event) {
+        if (event.target === frame) {
+          document.removeEventListener('load', onLoad, true);
+          loaded(true);
+        }
+      }, true);
+      document.body.appendChild(frame);
+    })
+  `});
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+    await dp.Input.dispatchMouseEvent({type, x: 40, y: 25, button: 'left', clickCount: 1});
+  const reply = await dp.Runtime.evaluate({expression: 'frameClick', awaitPromise: true});
+  testRunner.log(`click reached named child frame: ${reply.result.result.value}`);
   testRunner.completeTest();
 });

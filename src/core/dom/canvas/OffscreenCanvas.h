@@ -14,12 +14,18 @@
 
 #include "core/dom/EventTarget.h"
 
+#include "core/serialize/Serializer.h"
+
 namespace Starfish {
 
 class OffscreenCanvasRenderingContext2D;
 
-class OffscreenCanvas : public EventTarget {
+class OffscreenCanvas : public EventTarget, public Transferable {
 public:
+    bool isTransferable() const override;
+    Transferable* toTransferable() const override;
+    TransferedData* transfer() override;
+    void transferReceive(TransferedData*) override;
     OffscreenCanvas(ExecutionContext* executionContext, uint64_t width,
                     uint64_t height);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;

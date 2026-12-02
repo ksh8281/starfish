@@ -24,6 +24,38 @@ OffscreenCanvas::OffscreenCanvas(ExecutionContext* executionContext,
 {
 }
 
+class TransferredOffscreenCanvas final : public TransferedPlatformObjectData {
+public:
+    TransferredOffscreenCanvas(uint64_t width, uint64_t height)
+        : m_width(width)
+        , m_height(height)
+    {
+    }
+    ScriptWrappable* createTransferReceivingInstance(
+        ExecutionContext* context) const override
+    {
+        return new OffscreenCanvas(context, m_width, m_height);
+    }
+
+private:
+    uint64_t m_width, m_height;
+};
+
+TransferedData* OffscreenCanvas::transfer()
+{
+    if (m_context) {
+        throw new DOMException(executionContext(),
+                               DOMException::INVALID_STATE_ERR);
+    }
+    auto* record = new TransferredOffscreenCanvas(m_width, m_height);
+    m_width = m_height = 0;
+    return record;
+}
+
+void OffscreenCanvas::transferReceive(TransferedData*)
+{
+}
+
 void OffscreenCanvas::setWidth(uint64_t width)
 {
     m_width = width;
@@ -47,6 +79,10 @@ void OffscreenCanvas::resetBitmap()
 Optional<OffscreenCanvasRenderingContext2D*> OffscreenCanvas::getContext(
     String* contextId, ScriptValue options)
 {
+    if (isDetached()) {
+        throw new DOMException(executionContext(),
+                               DOMException::INVALID_STATE_ERR);
+    }
     if (contextId->isEmpty()) {
         throw new DOMException(executionContext(),
                                DOMException::SCRIPT_TYPE_ERR,

@@ -4,3 +4,4 @@ synthesizeTapGesture answers: true
 synthesizeScrollGesture answers: true
 synthesizePinchGesture answers: true
 events: click input keydown keypress keyup mousedown mousemove mouseup touchend touchmove touchstart
+click reached named child frame: true
