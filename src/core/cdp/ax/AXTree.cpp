@@ -451,9 +451,8 @@ private:
 
     static bool isInsideDropDown(Element* option)
     {
-        HTMLSelectElement* select =
-            option->asHTMLOptionElement()->selectElement();
-        return select && isDropDown(select);
+        auto select = option->asHTMLOptionElement()->selectElement();
+        return select && isDropDown(select.value());
     }
 
     // A select with no multiple attribute and a size of at most one.
