@@ -66,3 +66,5 @@ http://web-platform.test:8000/fetch/api/policies/referrer-unsafe-url-worker.html
 http://web-platform.test:8000/fetch/api/policies/csp-blocked.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/fetch/api/policies/csp-blocked-worker.html
 http://www.web-platform.test:8000/url/data-uri-fragment.html
+http://web-platform.test:8000/fetch/data-urls/base64.any.html
+http://web-platform.test:8000/fetch/data-urls/base64.any.worker.html
