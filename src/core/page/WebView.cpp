@@ -1018,8 +1018,11 @@ void WebView::initStorage()
     // TODO: The name of disk storage file name should be auto-generated
     m_storageNamespaceProvider =
         WebStorageNamespaceProvider::create(m_starfish->localStorageFilePath());
-    m_localStorageNamespace =
-        m_storageNamespaceProvider->createLocalStorageNamespace();
+    if (!m_starfish->m_localStorageNamespace) {
+        m_starfish->m_localStorageNamespace =
+            m_storageNamespaceProvider->createLocalStorageNamespace();
+    }
+    m_localStorageNamespace = m_starfish->m_localStorageNamespace.value();
     m_sessionStorageNamespace =
         m_storageNamespaceProvider->createSessionStorageNamespace();
 }

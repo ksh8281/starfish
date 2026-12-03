@@ -10,3 +10,25 @@ http://web-platform.test:8000/webstorage/storage_length.window.html
 http://web-platform.test:8000/webstorage/storage_clear.window.html
 http://web-platform.test:8000/webstorage/storage_supported_property_names.window.html
 http://web-platform.test:8000/webstorage/storage_key_empty_string.window.html
+http://web-platform.test:8000/webstorage/event_basic.html
+http://web-platform.test:8000/webstorage/event_body_attribute.html
+http://web-platform.test:8000/webstorage/event_case_sensitive.html
+http://web-platform.test:8000/webstorage/event_local_key.html
+http://web-platform.test:8000/webstorage/event_local_newvalue.html
+http://web-platform.test:8000/webstorage/event_local_oldvalue.html
+http://web-platform.test:8000/webstorage/event_local_removeitem.html
+http://web-platform.test:8000/webstorage/event_local_storagearea.html
+http://web-platform.test:8000/webstorage/event_local_url.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/webstorage/event_local_window_open_oldvalue.html
+http://web-platform.test:8000/webstorage/event_no_duplicates.html
+http://web-platform.test:8000/webstorage/event_session_key.html
+http://web-platform.test:8000/webstorage/event_session_newvalue.html
+http://web-platform.test:8000/webstorage/event_session_oldvalue.html
+http://web-platform.test:8000/webstorage/event_session_removeitem.html
+http://web-platform.test:8000/webstorage/event_session_storagearea.html
+http://web-platform.test:8000/webstorage/event_session_url.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/webstorage/event_session_window_open_scope.html
+http://web-platform.test:8000/webstorage/event_setattribute.html
+http://web-platform.test:8000/webstorage/event_constructor.window.html
+http://web-platform.test:8000/webstorage/event_initstorageevent.window.html
+http://web-platform.test:8000/webstorage/localstorage-share-data-unrelated-origins.html
