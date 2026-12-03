@@ -791,8 +791,8 @@ namespace {
                 return false;
             }
             if (tag == "select") {
-                HTMLOptionElement* option = element->asHTMLSelectElement()
-                                                ->firstSelectedOptionElement();
+                auto option = element->asHTMLSelectElement()
+                                  ->firstSelectedOptionElement();
                 String* text = option ? option->text() : nullptr;
                 out = text ? axCollapseWhitespace(toUTF8(text)) : std::string();
                 return true;

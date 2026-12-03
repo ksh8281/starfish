@@ -406,25 +406,16 @@ Optional<String*> Node::textContent() const
     switch (nodeType()) {
     case DOCUMENT_FRAGMENT_NODE:
     case ELEMENT_NODE: {
-        String* str = String::emptyString;
-        for (Node* child = firstChild(); child != nullptr;
-             child = child->nextSibling()) {
-            if (child->isText() || child->isElement()) {
-                STARFISH_ASSERT(child->textContent().hasValue());
-                str = str->concat(child->textContent().getValue());
+        // Descendant text content concatenates Text data in tree order.
+        // https://dom.spec.whatwg.org/#concept-descendant-text-content
+        StringBuilder text;
+        for (Optional<Node*> node = firstChild(); node;
+             node = Traverse::next(node.value(), this)) {
+            if (node->isText()) {
+                text.appendString(node->asText()->data());
             }
         }
-
-        StringBuilder sb;
-        if (!nextSibling() && str->length()) {
-            size_t last = str->length() - 1;
-            if (str->charAt(last) == '\n') {
-                str = str->substring(0, last);
-            }
-        }
-        sb.appendString(str);
-
-        return sb.finalize();
+        return text.finalize();
     }
     case ATTRIBUTE_NODE:
         return asAttr()->value();
@@ -460,9 +451,7 @@ void Node::setTextContent(Optional<String*> val)
             }
         }
 
-        while (firstChild()) {
-            removeChild(firstChild());
-        }
+        scope.removeAllChildren();
 
         if (!str->equals(String::emptyString)) {
             appendChild(new Text(document(), str));
@@ -965,9 +954,7 @@ void Node::replaceChildren(const GCVector<NodeOrDOMString>& nodes)
     // 3. Replace all with node within this.
     ChildListMutationObservationScope scope;
     scope.startChildListMutationScope(this);
-    while (Node* child = firstChild()) {
-        removeChild(child);
-    }
+    scope.removeAllChildren();
     if (node) {
         appendChild(node);
     }
