@@ -19,6 +19,7 @@
 
 #include "StarfishConfig.h"
 #include "core/dom/ExecutionContext.h"
+#include "core/util/TextConverter.h"
 #include "platform/loader/ResourceURL.h"
 #include "core/xml/FormData.h"
 
@@ -290,7 +291,87 @@ ResourceURL::ResourceURL(String* url)
     STARFISH_ASSERT(url != nullptr);
 }
 
+static bool usesLegacyQueryEncoding(String* input, String* baseURL)
+{
+    // A relative reference inherits its base scheme. Only special schemes
+    // other than ws and wss use the document encoding for their query.
+    // https://url.spec.whatwg.org/#query-state
+    String* schemeSource = baseURL;
+    if (input->length() && isASCIIAlpha(input->charAt(0))) {
+        for (size_t i = 1; i < input->length(); ++i) {
+            char32_t c = input->charAt(i);
+            if (c == ':') {
+                schemeSource = input;
+                break;
+            }
+            if (!isASCIIAlpha(c) && !isASCIIDigit(c) && c != '+' && c != '-' &&
+                c != '.') {
+                break;
+            }
+        }
+    }
+    return schemeSource->startsWith("http:", false) ||
+           schemeSource->startsWith("https:", false) ||
+           schemeSource->startsWith("file:", false) ||
+           schemeSource->startsWith("ftp:", false);
+}
+
+static String* encodeURLString(String* url, String* baseURL,
+                               Optional<String*> documentEncoding)
+{
+    // Other legacy document encodings currently use the UTF-8 URL path.
+    if (!documentEncoding) {
+        return ResourceURL::createPercentEncodingString(url, false);
+    }
+    size_t query = url->find("?");
+    size_t fragment = std::min(url->find("#"), url->length());
+    if (query >= fragment) {
+        return ResourceURL::createPercentEncodingString(url, false);
+    }
+    auto page = windowsCodePageForLabel(documentEncoding.value());
+    if (!page || !usesLegacyQueryEncoding(url, baseURL)) {
+        return ResourceURL::createPercentEncodingString(url, false);
+    }
+
+    StringBuilder result;
+    result.appendString(ResourceURL::createPercentEncodingString(
+        url->substring(0, query + 1), false));
+    for (size_t i = query + 1; i < fragment; ++i) {
+        char32_t scalar = url->charAt(i);
+        if (scalar == '\t' || scalar == '\r' || scalar == '\n') {
+            continue;
+        }
+        auto byte = encodeWindowsCodePoint(page.value(), scalar);
+        if (!byte) {
+            // The URL encoder emits a percent-encoded decimal character
+            // reference for an unrepresentable scalar.
+            // https://url.spec.whatwg.org/#string-percent-encode-after-encoding
+            result.appendString("%26%23");
+            result.appendString(String::fromInt(scalar));
+            result.appendString("%3B");
+        } else if (byte.value() <= 0x20 || byte.value() >= 0x7F ||
+                   byte.value() == '"' || byte.value() == '#' ||
+                   byte.value() == '<' || byte.value() == '>' ||
+                   byte.value() == '\'') {
+            toHexAndAppend(result, byte.value());
+        } else {
+            result.appendChar(static_cast<char>(byte.value()));
+        }
+    }
+    if (fragment < url->length()) {
+        result.appendString(ResourceURL::createPercentEncodingString(
+            url->substring(fragment, url->length() - fragment), false));
+    }
+    return result.finalize();
+}
+
 ResourceURL::ResourceURL(String* url, String* baseURL)
+    : ResourceURL(url, baseURL, {})
+{
+}
+
+ResourceURL::ResourceURL(String* url, String* baseURL,
+                         Optional<String*> documentEncoding)
     : m_baseURL(baseURL)
 {
     STARFISH_ASSERT(url != nullptr);
@@ -324,7 +405,7 @@ ResourceURL::ResourceURL(String* url, String* baseURL)
         }
     }
 
-    url = ResourceURL::createPercentEncodingString(url, false);
+    url = encodeURLString(url, baseURL, documentEncoding);
     m_string = url;
 
     if (m_string->isStringView()) {
@@ -634,23 +715,23 @@ void ResourceURL::parseURLString(String* baseURL, String* url)
     STARFISH_ASSERT(baseURL != nullptr);
     STARFISH_ASSERT(url != nullptr);
 
-    size_t urlLength = url->length();
     m_isValid = true;
 
-    bool isAbsolute = false;
-    bool isBaseUrlValid = true;
-
-    if (url->startsWith("data:", false) || url->startsWith("blob:", false) ||
+    // A "://" in the path, query or fragment does not introduce a scheme.
+    size_t schemeEnd = url->find("://");
+    bool isAbsolute =
+        url->startsWith("data:", false) || url->startsWith("blob:", false) ||
         url->startsWith("about:", false) || url->startsWith("ws:", false) ||
         url->startsWith("wss:", false) ||
-        url->startsWith("javascript:", false) || url->contains("://")) {
-        isAbsolute = true;
-    }
+        url->startsWith("javascript:", false) ||
+        (schemeEnd != SIZE_MAX &&
+         schemeEnd <
+             std::min({ url->find("/"), url->find("?"), url->find("#") }));
+    bool isBaseUrlValid = true;
 
     if (baseURL->equals(String::emptyString)) {
         if (!isAbsolute) {
             url = String::createASCIIString("about:blank");
-            urlLength = url->length();
             isAbsolute = true;
         }
         STARFISH_ASSERT(isAbsolute);
@@ -690,66 +771,28 @@ void ResourceURL::parseURLString(String* baseURL, String* url)
         }
     }
 
-    if (isBaseUrlValid && !isAbsolute && !baseURL->equals("about:blank")) {
-        STARFISH_ASSERT(baseURL->contains("://"));
-        bool baseEndsWithSlash = baseURL->charAt(baseURL->length() - 1) == '/';
-
-        if (url->startsWith("./")) {
-            url = url->substring(2, url->length() - 2);
-        }
-
-        if (baseEndsWithSlash || urlLength == 0) {
-            url = baseURL->concat(url);
-        } else if (url->startsWith("?")) {
-            if (!url->substring(0, url->lastIndexOf('?'))->contains(":")) {
-                url = baseURL->concat(url);
+    if (isBaseUrlValid && !isAbsolute) {
+        // In the URL Standard's relative state the path and query are
+        // inherited independently. The base fragment is never inherited.
+        // https://url.spec.whatwg.org/#relative-state
+        size_t end = baseURL->find("#");
+        if (!url->isEmpty() && !url->startsWith("#")) {
+            end = std::min(end, baseURL->find("?"));
+            if (!url->startsWith("?")) {
+                size_t authorityStart = baseURL->find("://") + 3;
+                size_t lastSlash = baseURL->rfind(
+                    "/", 1, std::min(end, baseURL->length()) - 1);
+                if (lastSlash == SIZE_MAX || lastSlash < authorityStart) {
+                    // A bare authority has an implicit root path.
+                    end = std::min(end, baseURL->length());
+                    url = String::createASCIIString("/")->concat(url);
+                } else {
+                    end = lastSlash + 1;
+                }
             }
-        } else if (url->startsWith("#")) {
-            // A fragment-only reference replaces baseURL's fragment rather
-            // than appending to it (URL spec: the fragment is not part of
-            // the "path"/"input" being resolved against). Without stripping
-            // it here, resolving the same fragment-only reference against a
-            // URL that already carries a fragment (e.g. after a same-document
-            // fragment navigation) would keep growing the string
-            // ("p#a" -> "p#a#a" -> ...) instead of replacing it.
-            size_t hashPos = baseURL->find("#");
-            if (hashPos != SIZE_MAX) {
-                baseURL = baseURL->substring(0, hashPos);
-            }
-            url = baseURL->concat(url);
-        } else {
-            size_t f = baseURL->find("://");
-            STARFISH_ASSERT(f != SIZE_MAX);
-            f += 3;
-            size_t f2 = baseURL->find("/", 1, f);
-            if (f2 != SIZE_MAX) {
-                baseURL = baseURL->substring(0, baseURL->lastIndexOf('/'));
-            }
-            url = baseURL->concat(String::createASCIIString("/"))->concat(url);
         }
-    }
-
-    // remove `../` from url if possible
-    size_t dotdotSlashPos;
-    while ((dotdotSlashPos = url->rfind("../", 3, url->length())) != SIZE_MAX) {
-        int64_t newLength = static_cast<int64_t>(url->length()) -
-                            static_cast<int64_t>(dotdotSlashPos) - 3;
-        if (newLength < 0) {
-            break;
-        }
-        size_t slashPos = url->rfind("/", 1, dotdotSlashPos - 2);
-        while (dotdotSlashPos > 3 &&
-               url->rfind("../", 3, dotdotSlashPos - 1) == dotdotSlashPos - 3) {
-            dotdotSlashPos -= 3;
-            slashPos = url->rfind("/", 1, dotdotSlashPos - 2);
-        }
-        if (slashPos == SIZE_MAX) {
-            break;
-        }
-        StringBuilder sb;
-        sb.appendSubString(url, 0, slashPos + 1);
-        sb.appendSubString(url, dotdotSlashPos + 3, url->length());
-        url = sb.finalize();
+        url = end == SIZE_MAX ? baseURL->concat(url)
+                              : baseURL->substring(0, end)->concat(url);
     }
 
     m_urlString = url;
