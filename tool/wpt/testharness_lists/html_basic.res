@@ -577,3 +577,5 @@ http://web-platform.test:8000/html/browsers/the-window-object/named-access-on-th
 http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter.html
 http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/tabindex-getter-frame.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/number.html
+http://web-platform.test:8000/html/webappapis/atob/base64.any.html
+http://web-platform.test:8000/html/webappapis/atob/base64.any.worker.html
