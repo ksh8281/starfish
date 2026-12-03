@@ -57,6 +57,65 @@ using namespace Escargot;
 
 namespace Starfish {
 
+// HTML's entry realm is established when the host starts a script or invokes
+// a Web IDL callback. Synchronous calls into other realms keep that entry.
+// https://html.spec.whatwg.org/multipage/webappapis.html#entry-realm
+class ScriptEntryScope {
+public:
+    ScriptEntryScope(ExecutionStateRef* state,
+                     Optional<ValueRef*> callback = {})
+        : m_previous(s_current)
+        , m_state(state)
+        , m_callback(callback)
+    {
+        s_current = this;
+    }
+
+    ~ScriptEntryScope()
+    {
+        s_current = m_previous;
+    }
+
+    static Optional<ContextRef*> contextFor(ExecutionStateRef* state)
+    {
+        if (!s_current) {
+            return {};
+        }
+        auto* scope = s_current.value();
+        // A fresh VM evaluation (including a promise job) has its own stack.
+        // It must not borrow an entry from a suspended host invocation.
+        while (state != scope->m_state) {
+            auto parent = state->parent();
+            if (!parent) {
+                return {};
+            }
+            state = parent.value();
+        }
+        if (!scope->m_callback) {
+            return state->context();
+        }
+        // Escargot records the defining context on an ordinary function's
+        // code block. Looking up an arbitrary object's prototype here would
+        // let author code influence the document used for the origin check.
+        auto* callback = scope->m_callback.value();
+        if (callback->isFunctionObject()) {
+            auto realm = callback->asFunctionObject()->creationContext();
+            if (realm) {
+                return realm.value();
+            }
+        }
+        return {};
+    }
+
+private:
+    static thread_local Optional<ScriptEntryScope*> s_current;
+    Optional<ScriptEntryScope*> m_previous;
+    ExecutionStateRef* m_state;
+    Optional<ValueRef*> m_callback;
+};
+
+thread_local Optional<ScriptEntryScope*> ScriptEntryScope::s_current;
+
 static GCVector<Document::ScriptModuleData*>& fetchModuleScripts(
     ExecutionContext* executionContext)
 {
@@ -634,6 +693,9 @@ Document* fetchDocument(ContextRef* ctx)
 
 Document* fetchResponsibleDocument(ExecutionStateRef* state)
 {
+    if (auto entry = ScriptEntryScope::contextFor(state)) {
+        return fetchDocument(entry.value());
+    }
     Window* window =
         (Window*)state->resolveCallerLexicalGlobalObject()->extraData();
     return window->document();
@@ -1081,6 +1143,7 @@ ScriptValue callScriptFunction(ScriptBindingInstance* instance, ScriptValue fn,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptValue thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 return fn->asObject()->call(state, thisValue, argc, argv);
             },
             fn, argv, argc, thisValue);
@@ -1122,6 +1185,7 @@ void callConstructor(ScriptBindingInstance* instance, ScriptValue fn,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptObject thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 fn->asObject()->callConstructor(state, thisValue, argc, argv);
                 return ValueRef::createUndefined();
             },
@@ -1163,6 +1227,7 @@ ScriptValue constructCustomElementConstructor(ScriptBindingInstance* instance,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 // Use [[Construct]] (new expression) so the constructor's
                 // return value is used per ECMAScript semantics. This is
                 // essential for transpiled super() calls that use
@@ -1341,6 +1406,7 @@ ScriptValue callScriptFunctionWithError(ScriptBindingInstance* instance,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptValue thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 return fn->asObject()->call(state, thisValue, argc, argv);
             },
             fn, argv, argc, thisValue);
@@ -1742,6 +1808,7 @@ ScriptValue evaluateScript(ScriptBindingInstance* instance,
     auto sbresult = Evaluator::execute(
         ctx,
         [](ExecutionStateRef* state, ScriptRef* script) -> ValueRef* {
+            ScriptEntryScope entry(state);
             return script->execute(state);
         },
         scriptRef.script.value());
@@ -1848,6 +1915,7 @@ bool executeModule(ScriptBindingInstance* instance, ScriptModule module)
     auto sbresult = Evaluator::execute(
         ctx,
         [](ExecutionStateRef* state, ScriptRef* script) -> ValueRef* {
+            ScriptEntryScope entry(state);
             return script->execute(state);
         },
         module);
