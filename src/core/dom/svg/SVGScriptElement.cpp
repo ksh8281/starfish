@@ -218,6 +218,9 @@ public:
                      ->toASCIILower()
                      ->toUTF8NonGCString();
         if (isJavaScriptType(s.data(), s.length())) {
+            InsertionPointRecord insertionPoint(
+                HTMLParser::inputForBlockingScript(m_element->document(),
+                                                   m_shouldResumeParsing));
             Document::CurrentScriptManager currentScriptManager(
                 m_element->document(), m_element);
             ScriptProfileLogger logger;
@@ -322,45 +325,42 @@ bool SVGScriptElement::executeScriptImpl(bool forceSync, bool inParser)
 
             if (document()->preloadScanner() && !async() && !defer() &&
                 inParser) {
-                auto ps = document()->preloadScanner();
-                for (size_t i = 0; i < ps->preloadedJS().size(); i++) {
-                    Resource* res = ps->preloadedJS()[i];
-                    if (*res->url() == *rurl) {
-                        setShouldResumeParsing(!forceSync);
-                        if (res->isReceiving()) {
-                            res->addResourceClient(new SVGScriptDownloadClient(
-                                this, res, shouldResumeParsing()));
-                            res->addResourceClient(
-                                new ElementResourceClient(this, res, true));
-                            return true;
-                        } else if (res->isFinished()) {
-                            webView()->messageLoop()->addIdler(
-                                window(),
-                                [](size_t id, void* res, void* self) {
-                                    SVGScriptElement* scriptElement =
-                                        (SVGScriptElement*)self;
-                                    SVGScriptDownloadClient download(
-                                        scriptElement, (Resource*)res,
-                                        scriptElement->shouldResumeParsing());
-                                    download.didLoadFinished();
-                                    ElementResourceClient onload(
-                                        (SVGScriptElement*)self, (Resource*)res,
-                                        true);
-                                    onload.didLoadFinished();
-                                },
-                                res, this);
-                            return true;
-                        }
-                        break;
+                auto preloaded =
+                    document()->preloadScanner()->takePreloadedScript(
+                        rurl, charset());
+                if (preloaded) {
+                    auto* res = preloaded.value();
+                    setShouldResumeParsing(!forceSync);
+                    if (res->isReceiving()) {
+                        res->addResourceClient(new SVGScriptDownloadClient(
+                            this, res, shouldResumeParsing()));
+                        res->addResourceClient(
+                            new ElementResourceClient(this, res, true));
+                        return true;
+                    } else if (res->isFinished()) {
+                        webView()->messageLoop()->addIdler(
+                            window(),
+                            [](size_t id, void* res, void* self) {
+                                SVGScriptElement* scriptElement =
+                                    (SVGScriptElement*)self;
+                                SVGScriptDownloadClient download(
+                                    scriptElement, (Resource*)res,
+                                    scriptElement->shouldResumeParsing());
+                                download.didLoadFinished();
+                                ElementResourceClient onload(
+                                    (SVGScriptElement*)self, (Resource*)res,
+                                    true);
+                                onload.didLoadFinished();
+                            },
+                            res, this);
+                        return true;
                     }
                 }
             }
 
-            String* charset =
-                getAttributeOrEmpty(starfish()->staticStrings()->m_charset)
-                    ->trim();
             RawTextResource* res =
-                document()->resourceLoader().fetchRawText(rurl, charset);
+                document()->resourceLoader().fetchClassicScript(rurl,
+                                                                charset());
             if (!async() && defer()) {
                 res->addResourceClient(
                     new DeferredSVGScriptDownloadClient(this, res));

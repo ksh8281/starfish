@@ -57,6 +57,65 @@ using namespace Escargot;
 
 namespace Starfish {
 
+// HTML's entry realm is established when the host starts a script or invokes
+// a Web IDL callback. Synchronous calls into other realms keep that entry.
+// https://html.spec.whatwg.org/multipage/webappapis.html#entry-realm
+class ScriptEntryScope {
+public:
+    ScriptEntryScope(ExecutionStateRef* state,
+                     Optional<ValueRef*> callback = {})
+        : m_previous(s_current)
+        , m_state(state)
+        , m_callback(callback)
+    {
+        s_current = this;
+    }
+
+    ~ScriptEntryScope()
+    {
+        s_current = m_previous;
+    }
+
+    static Optional<ContextRef*> contextFor(ExecutionStateRef* state)
+    {
+        if (!s_current) {
+            return {};
+        }
+        auto* scope = s_current.value();
+        // A fresh VM evaluation (including a promise job) has its own stack.
+        // It must not borrow an entry from a suspended host invocation.
+        while (state != scope->m_state) {
+            auto parent = state->parent();
+            if (!parent) {
+                return {};
+            }
+            state = parent.value();
+        }
+        if (!scope->m_callback) {
+            return state->context();
+        }
+        // Escargot records the defining context on an ordinary function's
+        // code block. Looking up an arbitrary object's prototype here would
+        // let author code influence the document used for the origin check.
+        auto* callback = scope->m_callback.value();
+        if (callback->isFunctionObject()) {
+            auto realm = callback->asFunctionObject()->creationContext();
+            if (realm) {
+                return realm.value();
+            }
+        }
+        return {};
+    }
+
+private:
+    static thread_local Optional<ScriptEntryScope*> s_current;
+    Optional<ScriptEntryScope*> m_previous;
+    ExecutionStateRef* m_state;
+    Optional<ValueRef*> m_callback;
+};
+
+thread_local Optional<ScriptEntryScope*> ScriptEntryScope::s_current;
+
 static GCVector<Document::ScriptModuleData*>& fetchModuleScripts(
     ExecutionContext* executionContext)
 {
@@ -634,6 +693,9 @@ Document* fetchDocument(ContextRef* ctx)
 
 Document* fetchResponsibleDocument(ExecutionStateRef* state)
 {
+    if (auto entry = ScriptEntryScope::contextFor(state)) {
+        return fetchDocument(entry.value());
+    }
     Window* window =
         (Window*)state->resolveCallerLexicalGlobalObject()->extraData();
     return window->document();
@@ -1081,6 +1143,7 @@ ScriptValue callScriptFunction(ScriptBindingInstance* instance, ScriptValue fn,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptValue thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 return fn->asObject()->call(state, thisValue, argc, argv);
             },
             fn, argv, argc, thisValue);
@@ -1122,6 +1185,7 @@ void callConstructor(ScriptBindingInstance* instance, ScriptValue fn,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptObject thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 fn->asObject()->callConstructor(state, thisValue, argc, argv);
                 return ValueRef::createUndefined();
             },
@@ -1163,6 +1227,7 @@ ScriptValue constructCustomElementConstructor(ScriptBindingInstance* instance,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 // Use [[Construct]] (new expression) so the constructor's
                 // return value is used per ECMAScript semantics. This is
                 // essential for transpiled super() calls that use
@@ -1341,6 +1406,7 @@ ScriptValue callScriptFunctionWithError(ScriptBindingInstance* instance,
             ctx,
             [](ExecutionStateRef* state, ScriptValue fn, ScriptValue* argv,
                size_t argc, ScriptValue thisValue) -> ValueRef* {
+                ScriptEntryScope entry(state, fn);
                 return fn->asObject()->call(state, thisValue, argc, argv);
             },
             fn, argv, argc, thisValue);
@@ -1641,21 +1707,6 @@ Escargot::ScriptSourceRef* createScriptSource(ScriptBindingInstance* instance,
     auto encStr = encoding->toUTF8NonGCString();
     const char* enc = encStr.c_str();
 
-    if (ucnv_compareNames(enc, "us-ascii") == 0 ||
-        ucnv_compareNames(enc, "ascii") == 0) {
-        return Escargot::ScriptSourceRef::createFromASCII(data, length);
-    }
-
-    if (ucnv_compareNames(enc, "iso-8859-1") == 0 ||
-        ucnv_compareNames(enc, "latin1") == 0 ||
-        ucnv_compareNames(enc, "windows-1252") == 0 ||
-        ucnv_compareNames(enc, "cp1252") == 0 ||
-        ucnv_compareNames(enc, "iso8859-1") == 0) {
-        Escargot::StringRef* str = Escargot::StringRef::createFromLatin1(
-            reinterpret_cast<const unsigned char*>(data), length);
-        return Escargot::ScriptSourceRef::createFromString(str);
-    }
-
     if (ucnv_compareNames(enc, "utf-8") == 0 ||
         ucnv_compareNames(enc, "utf8") == 0 ||
         ucnv_compareNames(enc, "unicode-1-1-utf-8") == 0) {
@@ -1667,27 +1718,19 @@ Escargot::ScriptSourceRef* createScriptSource(ScriptBindingInstance* instance,
         return Escargot::ScriptSourceRef::createFromUTF8(data, length);
     }
 
-    if (ucnv_compareNames(enc, "utf-16") == 0 ||
-        ucnv_compareNames(enc, "utf-16le") == 0 ||
-        ucnv_compareNames(enc, "utf-16be") == 0 ||
-        ucnv_compareNames(enc, "utf16") == 0 ||
-        ucnv_compareNames(enc, "ucs-2") == 0) {
-        const char16_t* u16data = reinterpret_cast<const char16_t*>(data);
-        size_t u16len = length / 2;
-        if (length >= 2 && (uint8_t)data[0] == 0xFF &&
-            (uint8_t)data[1] == 0xFE) {
-            u16data++;
-            u16len--;
-        } else if (length >= 2 && (uint8_t)data[0] == 0xFE &&
-                   (uint8_t)data[1] == 0xFF) {
-            goto CONVERT;
-        }
-        return Escargot::ScriptSourceRef::createFromUTF16(u16data, u16len);
+    // Windows-1252 is byte-identical to Latin-1 outside the C1 range.
+    // TextConverter decodes that range (e.g. 0x80 is the euro sign).
+    auto page = windowsCodePageForLabel(encoding);
+    if (page && page.value() == WindowsCodePage::Windows1252 &&
+        std::none_of(data, data + length, [](unsigned char byte) {
+            return byte >= 0x80 && byte <= 0x9F;
+        })) {
+        auto* str = Escargot::StringRef::createFromLatin1(
+            reinterpret_cast<const unsigned char*>(data), length);
+        return Escargot::ScriptSourceRef::createFromString(str);
     }
 
-CONVERT:
-    TextConverter converter(encoding);
-    String* converted = converter.convert(data, length, true);
+    String* converted = TextConverter::decode(encoding, data, length);
     return createScriptSource(instance, converted);
 }
 
@@ -1698,13 +1741,12 @@ Escargot::ScriptSourceRef* createScriptSource(ScriptBindingInstance* instance,
         return Escargot::ScriptSourceRef::createFromASCII("", 0);
     }
     const std::string& raw = resource->rawData();
-    String* enc = resource->characterEncoding();
-    if (!raw.empty()) {
-        auto* src = createScriptSource(instance, raw.data(), raw.size(), enc);
-        resource->clearRawData();
-        return src;
-    }
-    return createScriptSource(instance, resource->text());
+    size_t bomLength;
+    String* encoding = resource->sourceEncoding(bomLength);
+    auto* source = createScriptSource(instance, raw.data() + bomLength,
+                                      raw.size() - bomLength, encoding);
+    resource->clearRawData();
+    return source;
 }
 
 Escargot::ScriptSourceRef* createScriptSource(ScriptBindingInstance* instance,
@@ -1766,6 +1808,7 @@ ScriptValue evaluateScript(ScriptBindingInstance* instance,
     auto sbresult = Evaluator::execute(
         ctx,
         [](ExecutionStateRef* state, ScriptRef* script) -> ValueRef* {
+            ScriptEntryScope entry(state);
             return script->execute(state);
         },
         scriptRef.script.value());
@@ -1872,6 +1915,7 @@ bool executeModule(ScriptBindingInstance* instance, ScriptModule module)
     auto sbresult = Evaluator::execute(
         ctx,
         [](ExecutionStateRef* state, ScriptRef* script) -> ValueRef* {
+            ScriptEntryScope entry(state);
             return script->execute(state);
         },
         module);

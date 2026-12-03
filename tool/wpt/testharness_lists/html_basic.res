@@ -37,6 +37,12 @@ http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-onr
 http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-javascript.html
 http://web-platform.test:8000/html/webappapis/scripting/events/body-onload.html
 http://web-platform.test:8000/html/webappapis/scripting/events/event-handler-handleEvent-ignored.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/history-state.window.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/type-argument.window.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/type-argument-plaintext.window.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-entry-document.window.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-entry-document-sync-call.window.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/url-fragment.window.html
 # [auto-fail] http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/origin-check-in-document-open-same-origin-domain.sub.html
 # [auto-fail] http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/origin-check-in-document-open-basic.html
 http://web-platform.test:8000/html/webappapis/animation-frames/same-dispatch-time.html
@@ -44,6 +50,13 @@ http://web-platform.test:8000/html/webappapis/animation-frames/cancel-invoked.ht
 http://web-platform.test:8000/html/webappapis/animation-frames/callback-multicalls.html
 http://web-platform.test:8000/html/webappapis/animation-frames/callback-invoked.html
 http://web-platform.test:8000/html/webappapis/animation-frames/callback-exception.html
+http://web-platform.test:8000/html/syntax/charset/inheritance-bogus-meta.html
+http://web-platform.test:8000/html/syntax/charset/inheritance-bogus-meta-utf-8.html
+http://web-platform.test:8000/html/syntax/xmldecl/xmldecl-1.html
+http://web-platform.test:8000/html/syntax/xmldecl/xmldecl-2.html
+http://web-platform.test:8000/html/syntax/xmldecl/xmldecl-3.html
+http://web-platform.test:8000/encoding/bom-handling.html
+http://web-platform.test:8000/encoding/remove-only-one-bom.html
 http://web-platform.test:8000/html/syntax/serializing-html-fragments/initial-linefeed-pre.html
 http://web-platform.test:8000/html/semantics/forms/form-submission-0/url-encoded.html
 http://web-platform.test:8000/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html
@@ -63,7 +76,12 @@ http://web-platform.test:8000/html/semantics/selectors/pseudo-classes/focus-auto
 http://web-platform.test:8000/html/semantics/selectors/pseudo-classes/dir01.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/script-onload-string.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/script-crossorigin.html
+http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/script-charset-01.html
+http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/script-charset-02.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/script-charset-03.html
+http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/module/charset-01.html
+http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/module/charset-02.html
+http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/module/charset-03.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/fetch-src/alpha/base.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/execution-timing/137.html
 http://web-platform.test:8000/html/semantics/scripting-1/the-script-element/execution-timing/129.html
@@ -230,6 +248,17 @@ http://web-platform.test:8000/html/semantics/embedded-content/the-img-element/no
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/embedded-content/the-img-element/decode/image-decode-picture.html
 # [auto-fail:TIMEOUT] http://web-platform.test:8000/html/semantics/embedded-content/the-img-element/decode/image-decode-iframe.html
 http://web-platform.test:8000/html/semantics/embedded-content/the-img-element/decode/image-decode-image-document.html
+http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/iframe-src-encoding.html
+http://web-platform.test:8000/html/infrastructure/urls/resolving-urls/query-encoding/windows-1251.html?include=history
+http://web-platform.test:8000/html/infrastructure/urls/resolving-urls/query-encoding/windows-1252.html?include=history
+http://web-platform.test:8000/html/infrastructure/urls/resolving-urls/query-encoding/utf-8.html?include=history
+http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/srcdoc-attribute-reset.html
+http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/srcdoc-anchor.html
+http://web-platform.test:8000/html/semantics/document-metadata/the-base-element/base_srcdoc.html
+https://web-platform.test:8443/html/infrastructure/urls/terminology-0/document-base-url-about-srcdoc.https.window.html
+https://web-platform.test:8443/html/infrastructure/urls/terminology-0/document-base-url-changes-about-srcdoc.https.window.html
+https://web-platform.test:8443/html/infrastructure/urls/base-url/base-url-detached-document-srcdoc.https.window.html
+https://web-platform.test:8443/html/infrastructure/urls/base-url/document-base-url-changes-about-srcdoc-2.https.html
 # [auto-fail] http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/same_origin_parentage.html
 http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_04.html
 http://web-platform.test:8000/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_03.html
@@ -474,6 +503,33 @@ http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-t
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/012.html
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/011.html
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/opening-the-input-stream/002.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/003.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/004.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/005.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/007.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/008.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/009.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/010.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/011.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/012.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/013.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/014.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/015.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/016.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/017.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/018.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/033.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/034.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/035.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/036.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/037.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/038.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/039.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/041.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/045.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/046.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/049.html
+http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/050.html
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/script_008.html
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/script_007.html
 http://web-platform.test:8000/html/webappapis/dynamic-markup-insertion/document-write/script_003.html
@@ -521,6 +577,8 @@ http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/nameditem-03
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/Element.getElementsByClassName-null-undef.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.title-08.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.title-01.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.title-03.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.title-05.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.scripts.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.head-01.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html
@@ -543,6 +601,7 @@ http://web-platform.test:8000/html/browsers/history/the-location-interface/locat
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_hostname.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_host.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_assign_about_blank.html
+http://web-platform.test:8000/html/browsers/history/joint-session-history/joint-session-history-iframe-state.html
 http://web-platform.test:8000/html/browsers/history/the-history-interface/history_state.html
 http://web-platform.test:8000/html/browsers/history/the-history-interface/history_replacestate_nooptionalparam.html
 http://web-platform.test:8000/html/browsers/history/the-history-interface/history_replacestate_err.html
