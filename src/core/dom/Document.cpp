@@ -46,6 +46,7 @@
 #include "core/dom/KeyboardEvent.h"
 #include "core/dom/TouchEvent.h"
 #include "core/page/HashChangeEvent.h"
+#include "core/storage/StorageEvent.h"
 #ifdef STARFISH_ENABLE_A11Y_ATSPI
 #include "core/page/A11yAtspiTreeSource.h"
 #endif
@@ -2411,9 +2412,7 @@ Event* Document::createEvent(String* type)
                                  __PRETTY_FUNCTION__);
             e = new Event(executionContext());
         } else if (type->equals("storageevent")) {
-            STARFISH_UNSUPPORTED("StorageEvent is unsupported(%s)",
-                                 __PRETTY_FUNCTION__);
-            e = new Event(executionContext());
+            e = new StorageEvent(executionContext());
         }
         break;
     case 13:

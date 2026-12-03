@@ -115,6 +115,7 @@ void* Starfish::operator new(size_t size)
         GC_word desc[GC_BITMAP_SIZE(Starfish)] = { 0 };
 
         GC_set_bit(desc, GC_WORD_OFFSET(Starfish, m_staticStrings));
+        GC_set_bit(desc, GC_WORD_OFFSET(Starfish, m_localStorageNamespace));
         GC_set_bit(desc, GC_WORD_OFFSET(Starfish, m_lineBreakIteratorPool));
         markHashTable(desc, GC_WORD_OFFSET(Starfish, m_rootMap));
         markHashTable(desc, GC_WORD_OFFSET(Starfish, m_atomicStringMap));

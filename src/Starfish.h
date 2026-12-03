@@ -46,6 +46,8 @@ enum class StarfishRendererType {
     kHeadless,
 };
 
+class StorageNamespace;
+
 struct StarfishConfiguration {
     const char* storageDirectoryPath = nullptr;
     unsigned char gcFrequency = BDWGC_FREE_SPACE_DIVISOR;
@@ -155,6 +157,7 @@ protected:
     StaticStrings* m_staticStrings = nullptr;
     LineBreakIteratorPool* m_lineBreakIteratorPool = nullptr;
     StoragePathProvider m_storagePathProvider;
+    Optional<StorageNamespace*> m_localStorageNamespace;
     GCUnorderedMap<void*, size_t> m_rootMap;
     AtomicStringMap m_atomicStringMap;
     GCUnorderedMap<String*, size_t> m_caseInsensitiveAttrSet;
