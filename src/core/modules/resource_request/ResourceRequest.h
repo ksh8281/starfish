@@ -27,6 +27,7 @@
 
 namespace Starfish {
 
+struct ResourceTimingInfo;
 class Document;
 class ResourceRequest;
 class FormDataSetItem;
@@ -134,7 +135,15 @@ public:
     {
     }
 
-    ResourceRequest(ExecutionContext* executionContext);
+    enum class Consumer : uint8_t { Other, Fetch };
+    ResourceRequest(ExecutionContext* executionContext,
+                    Consumer consumer = Consumer::Other);
+
+    bool isNoCorsFetch() const
+    {
+        return m_consumer == Consumer::Fetch &&
+               m_requestData->m_mode == RequestMode::NoCORS;
+    }
 
     void* operator new(size_t size);
     void clearNativeResources();
@@ -162,6 +171,12 @@ public:
     const std::string& binaryRequestBody() const
     {
         return m_binaryBody;
+    }
+
+    Optional<ExecutionContext*> embeddingTimingContext();
+    void setTimingInitiator(String* initiator)
+    {
+        m_timingInitiator = initiator;
     }
 
     void setTimeout(uint32_t ms)
@@ -468,6 +483,11 @@ protected:
                                          m_requstedIdlers.end(), handle));
     }
 
+    void recordTiming(const ResourceTimingInfo& timing,
+                      bool parentTimingAllowed, bool parentBodyInfoAllowed);
+    Optional<String*> m_timingInitiator;
+    double m_fetchStart{ 0 };
+    const Consumer m_consumer;
     bool m_didSend;
     bool m_containsBase64Content;
 

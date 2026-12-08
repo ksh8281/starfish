@@ -23,6 +23,8 @@
 #include <inttypes.h>
 
 #include "StarfishConfig.h"
+#include "core/extra/PreviousDocumentTiming.h"
+#include "core/extra/PerformanceClock.h"
 
 #include "WebView.h"
 
@@ -1059,7 +1061,8 @@ void WebView::loadHTMLDocument(String* filePath) // navigate function helper
 }
 
 void WebView::navigate(ResourceURL* url, HistoryManagerAction type,
-                       ReferrerURL* referrerURL)
+                       ReferrerURL* referrerURL,
+                       Optional<uint64_t> navigationStart)
 {
     STARFISH_ASSERT(url != nullptr);
     STARFISH_ASSERT(referrerURL != nullptr);
@@ -1068,18 +1071,20 @@ void WebView::navigate(ResourceURL* url, HistoryManagerAction type,
         url->getUrlPathString()->equals(referrerURL->getUrlPathString())) {
         navigateSameDocument(url, type, referrerURL);
     } else {
-        navigateCrossDocument(url, type, referrerURL);
+        navigateCrossDocument(url, type, referrerURL, navigationStart);
     }
 }
 
 void WebView::navigateAsync(ResourceURL* url, HistoryManagerAction type,
-                            ReferrerURL* referrerURL)
+                            ReferrerURL* referrerURL,
+                            Optional<uint64_t> navigationStart)
 {
     struct Params : public gc {
         WebView* webview;
         ResourceURL* url;
         HistoryManagerAction type;
         ReferrerURL* referrerURL;
+        uint64_t navigationStart;
     };
 
     Params* params = new Params();
@@ -1087,20 +1092,27 @@ void WebView::navigateAsync(ResourceURL* url, HistoryManagerAction type,
     params->url = url;
     params->type = type;
     params->referrerURL = referrerURL;
+    params->navigationStart =
+        navigationStart
+            ? navigationStart.value()
+            : coarsePerformanceMicroseconds(performanceClockMicroseconds());
 
     messageLoop()->addIdler(
         nullptr,
         [](size_t handle, void* data) {
             Params* params = static_cast<Params*>(data);
             params->webview->navigate(params->url, params->type,
-                                      params->referrerURL);
+                                      params->referrerURL,
+                                      params->navigationStart);
         },
         params);
 }
 
 void WebView::navigateCrossDocument(ResourceURL* url, HistoryManagerAction type,
-                                    ReferrerURL* referrerURL)
+                                    ReferrerURL* referrerURL,
+                                    Optional<uint64_t> navigationStart)
 {
+    PreviousDocumentTiming previous(navigationStart);
     clearBlobURLStore();
     clearMediaSourceBlobURLStore();
     clearActiveImageURLsInRenderingSet();
@@ -1136,7 +1148,7 @@ void WebView::navigateCrossDocument(ResourceURL* url, HistoryManagerAction type,
 #endif
 
     if (mainBrowsingContext()) {
-        mainBrowsingContext()->dispose();
+        mainBrowsingContext()->dispose(&previous);
     }
 
     if (m_rootStackingContext) {
@@ -1173,7 +1185,7 @@ void WebView::navigateCrossDocument(ResourceURL* url, HistoryManagerAction type,
 
     ensureScriptEngineInstance();
 
-    m_topLevelBrowsingContext->open(url, type, referrerURL);
+    m_topLevelBrowsingContext->open(url, type, referrerURL, {}, &previous);
     applyJavaScriptNativeInterface(
         mainBrowsingContext()->scriptBindingInstance());
     struct Param : public gc {
@@ -1690,7 +1702,8 @@ RenderResult WebView::rendering(bool force)
         return renderResult;
     }
 
-    m_lastRenderingTick = longTickCount();
+    m_lastRenderingTick =
+        coarsePerformanceMicroseconds(performanceClockMicroseconds());
     m_inRendering = true;
     LongFrameLogger longFrame;
     ANNOTATE_SETUP;

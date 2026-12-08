@@ -87,6 +87,14 @@ HeadersData::HeadersData()
 {
 }
 
+// Fetch only admits these names through the request-no-cors guard, even
+// when a different header (e.g. Range) is safelisted for a CORS request.
+static bool isNoCorsSafelistedName(const std::string& name)
+{
+    return name == "accept" || name == "accept-language" ||
+           name == "content-language" || name == "content-type";
+}
+
 void HeadersData::append(String* name, String* value, bool* typeErrorOccurred)
 {
     // https://fetch.spec.whatwg.org/#concept-headers-append
@@ -104,10 +112,22 @@ void HeadersData::append(String* name, String* value, bool* typeErrorOccurred)
     if (m_guard == Guard::Request && FetchUtils::isForbiddenHeaderName(name)) {
         return;
     }
-    // TODDO : Guard::RequestNoCors, Guard::Response
-
-    m_httpHeaderMap.append(name->toLower()->toUTF8NonGCString(),
-                           value->toUTF8NonGCString());
+    auto key = name->toASCIILower()->toUTF8NonGCString();
+    auto bytes = value->toUTF8NonGCString();
+    if (m_guard == Guard::RequestNoCors) {
+        if (!isNoCorsSafelistedName(key)) {
+            return;
+        }
+        auto it = m_httpHeaderMap.find(key);
+        const auto& combined = it == m_httpHeaderMap.headerMap().end()
+                                   ? bytes
+                                   : it->second + ", " + bytes;
+        if (!FetchUtils::isCorsSafelistedRequestHeader(key, combined)) {
+            return;
+        }
+        m_httpHeaderMap.remove("range");
+    }
+    m_httpHeaderMap.append(key, bytes);
     return;
 }
 
@@ -127,9 +147,15 @@ void HeadersData::deleteHeader(String* name, bool* typeErrorOccurred)
     if (m_guard == Guard::Request && FetchUtils::isForbiddenHeaderName(name)) {
         return;
     }
-    // TODDO : Guard::RequestNoCors, Guard::Response
-
-    m_httpHeaderMap.remove(name->toLower()->toUTF8NonGCString());
+    auto key = name->toASCIILower()->toUTF8NonGCString();
+    if (m_guard == Guard::RequestNoCors) {
+        if ((!isNoCorsSafelistedName(key) && key != "range") ||
+            !noCheckValidHas(key)) {
+            return;
+        }
+        m_httpHeaderMap.remove("range");
+    }
+    m_httpHeaderMap.remove(key);
     return;
 }
 
@@ -191,9 +217,16 @@ void HeadersData::set(String* name, String* value, bool* typeErrorOccurred)
     if (m_guard == Guard::Request && FetchUtils::isForbiddenHeaderName(name)) {
         return;
     }
-    // TODDO : Guard::RequestNoCors, Guard::Response
-    noCheckValidSet(name->toLower()->toUTF8NonGCString().data(),
-                    value->toUTF8NonGCString().data());
+    auto key = name->toASCIILower()->toUTF8NonGCString();
+    auto bytes = value->toUTF8NonGCString();
+    if (m_guard == Guard::RequestNoCors) {
+        if (!isNoCorsSafelistedName(key) ||
+            !FetchUtils::isCorsSafelistedRequestHeader(key, bytes)) {
+            return;
+        }
+        m_httpHeaderMap.remove("range");
+    }
+    noCheckValidSet(key, bytes);
 }
 
 void HeadersData::noCheckValidSet(const std::string& lowerCaseName,

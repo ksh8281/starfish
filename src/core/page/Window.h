@@ -34,6 +34,7 @@ class PromiseObjectRef;
 } // namespace Escargot
 
 namespace Starfish {
+struct PreviousDocumentTiming;
 
 struct WindowPostMessageOptions;
 class BrowsingContext;
@@ -94,7 +95,7 @@ public:
 
     ExecutionContext* executionContext() const override;
 
-    void dispose();
+    void dispose(Optional<PreviousDocumentTiming*> outgoing = {});
 
     // IDL methods
     Document* document() const

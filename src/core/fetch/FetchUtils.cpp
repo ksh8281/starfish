@@ -86,6 +86,9 @@ bool FetchUtils::isCorsSafelistedRequestHeader(const std::string name,
                                                const std::string value)
 {
     // https://fetch.spec.whatwg.org/#cors-safelisted-request-header
+    if (value.size() > 128) {
+        return false;
+    }
     auto lower = StringUtils::toLowerCase(name);
 
     if (lower == "accept") {
@@ -101,7 +104,7 @@ bool FetchUtils::isCorsSafelistedRequestHeader(const std::string name,
         if (!mimeType.isValid()) {
             return false;
         }
-        String* essence = mimeType.string();
+        String* essence = mimeType.stringWithoutParameter();
         if (!(essence->equalsIgnoreCase("application/x-www-form-urlencoded") ||
               essence->equalsIgnoreCase("multipart/form-data") ||
               essence->equalsIgnoreCase("text/plain"))) {
@@ -173,7 +176,7 @@ std::vector<std::string> FetchUtils::corsUnsafeRequestHeaderNames(
         } else {
             potentiallyUnsafeNames.emplace_back(
                 StringUtils::toLowerCase(header.first));
-            safelistValueSize++;
+            safelistValueSize += header.second.size();
         }
     }
     if (safelistValueSize > 1024) {

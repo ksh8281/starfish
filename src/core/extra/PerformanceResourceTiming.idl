@@ -1,23 +1,24 @@
+// https://w3c.github.io/resource-timing/
 [Exposed=(Window,Worker)]
-interface PerformanceResourceTiming {
-    [Unimplemented] readonly attribute DOMHighResTimeStamp connectEnd;    
-    [Unimplemented] readonly attribute DOMHighResTimeStamp connectStart;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp domComplete;
-    readonly attribute DOMHighResTimeStamp domContentLoadedEventEnd;
-    readonly attribute DOMHighResTimeStamp domContentLoadedEventStart;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp domInteractive;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp domLoading;
-    readonly attribute DOMHighResTimeStamp domainLookupEnd;
-    readonly attribute DOMHighResTimeStamp domainLookupStart;
+interface PerformanceResourceTiming : PerformanceEntry {
+    readonly attribute DOMString initiatorType;
+    readonly attribute DOMString deliveryType;
+    readonly attribute ByteString nextHopProtocol;
+    readonly attribute DOMHighResTimeStamp workerStart;
+    readonly attribute DOMHighResTimeStamp redirectStart;
+    readonly attribute DOMHighResTimeStamp redirectEnd;
     readonly attribute DOMHighResTimeStamp fetchStart;
-    readonly attribute DOMHighResTimeStamp loadEventEnd;
-    readonly attribute DOMHighResTimeStamp loadEventStart;
-    readonly attribute DOMHighResTimeStamp navigationStart;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp redirectEnd;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp redirectStart;
+    readonly attribute DOMHighResTimeStamp domainLookupStart;
+    readonly attribute DOMHighResTimeStamp domainLookupEnd;
+    readonly attribute DOMHighResTimeStamp connectStart;
+    readonly attribute DOMHighResTimeStamp connectEnd;
+    readonly attribute DOMHighResTimeStamp secureConnectionStart;
     readonly attribute DOMHighResTimeStamp requestStart;
-    readonly attribute DOMHighResTimeStamp responseEnd;
     readonly attribute DOMHighResTimeStamp responseStart;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp unloadEventEnd;
-    [Unimplemented] readonly attribute DOMHighResTimeStamp unloadEventStart;
+    readonly attribute DOMHighResTimeStamp responseEnd;
+    readonly attribute unsigned long long transferSize;
+    readonly attribute unsigned long long encodedBodySize;
+    readonly attribute unsigned long long decodedBodySize;
+    readonly attribute unsigned short responseStatus;
+    [Default] object toJSON();
 };

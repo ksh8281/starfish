@@ -151,16 +151,19 @@ void Request::initialize(RequestInfo* input, NULLABLE RequestInit* init)
         m_data->m_integrity = data->m_integrity;
         m_data->m_keepalive = data->m_keepalive;
 
-        if (!init || init->headers()->isUndefinedOrNull()) {
-            m_headers->copyHeaders(request->m_headers);
+        if (!init || !init->hasBody() || !init->body()) {
+            auto* inputBody = request->requestBody();
+            if (inputBody->bodyDisturbedOrLocked()) {
+                throw new DOMException(executionContext(),
+                                       DOMException::SCRIPT_TYPE_ERR,
+                                       "Request input is disturbed or locked");
+            }
+            if (auto value = inputBody->bodyInit()) {
+                m_body->setBodyInit(value);
+            } else {
+                m_body->copyBody(inputBody);
+            }
         }
-
-        if (m_body->bodyDisturbedOrLocked()) {
-            throw new DOMException(executionContext(),
-                                   DOMException::Code::SCRIPT_TYPE_ERR,
-                                   "Request input is disturbed or locked");
-        }
-        m_body->copyBody(request->requestBody());
 
     } else {
         if (input->isUSVStringValue()) {
@@ -180,6 +183,30 @@ void Request::initialize(RequestInfo* input, NULLABLE RequestInit* init)
             fallbackMode = String::createASCIIString("cors");
             m_data->m_mode = RequestData::requestModeFromString(fallbackMode);
         }
+    }
+    auto body = m_body->bodyInit();
+    if (body) {
+        checkMethodCanHaveBody();
+    }
+    // The guard depends on the final mode, including overrides when the
+    // input is another Request. Refill inherited headers through that guard.
+    if (m_data->m_mode == RequestMode::NoCORS) {
+        if (!FetchUtils::isCorsSafelistedMethod(m_data->m_method) ||
+            (body && body.value().isReadableStreamValue())) {
+            throw new DOMException(executionContext(),
+                                   DOMException::SCRIPT_TYPE_ERR);
+        }
+        m_headers->setGuard(Guard::RequestNoCors);
+    }
+    if (init && init->hasHeaders()) {
+        m_headers->fill(init->headers());
+    } else if (input->isRequestValue()) {
+        m_headers->initHeadersFromHeaders(input->getRequestValue()->m_headers);
+    }
+    if (!m_body->contentType()->isEmpty() &&
+        !m_headers->noCheckValidHas("content-type")) {
+        m_headers->append(String::createASCIIStringWithNoCopy("content-type"),
+                          m_body->contentType());
     }
 }
 
@@ -262,22 +289,9 @@ void Request::buildRequestInit(RequestInit* init, String* fallbackMode)
         m_data->m_method = FetchUtils::normalizeMethod(init->method());
     }
 
-    if (init->hasHeaders()) {
-        m_headers->fill(init->headers());
-    }
-
     // Set body
     if (init->hasBody() && init->body().hasValue()) {
-        checkMethodCanHaveBody();
-
         m_body->setBodyInit(init->body().value());
-    } else {
-        m_body->setBodyInit(nullptr);
-    }
-
-    if (!m_body->contentType()->isEmpty() &&
-        !m_headers->noCheckValidHas("content-type")) {
-        m_headers->noCheckValidSet("content-type", CSTR(m_body->contentType()));
     }
 }
 

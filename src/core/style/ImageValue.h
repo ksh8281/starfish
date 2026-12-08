@@ -105,9 +105,10 @@ public:
     {
     }
 
-    ImageValue(String* url)
+    ImageValue(String* url, bool timingVisible = true)
         : m_valueData(url)
         , m_valueType(ImageValueType::ValueType::URL)
+        , m_timingVisible(timingVisible)
     {
     }
 
@@ -122,6 +123,10 @@ public:
         return m_valueType;
     }
 
+    bool timingVisible() const
+    {
+        return m_timingVisible;
+    }
     String* urlValue() const;
     GradientData* gradientValue() const;
 
@@ -158,6 +163,7 @@ public:
 private:
     ImageValueData m_valueData;
     ImageValueType m_valueType;
+    bool m_timingVisible{ true };
 };
 } // namespace Starfish
 

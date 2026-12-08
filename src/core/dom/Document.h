@@ -33,6 +33,7 @@
 #define STARFISH_NATIVEGRADIENT_CACHE_SIZE 1920 * 1080 * 4 * 2
 
 namespace Starfish {
+struct PreviousDocumentTiming;
 
 class Attr;
 class CSSStyleSheet;
@@ -427,7 +428,7 @@ public:
     bool isCookieAverse() const;
 
     void init(ReferrerURL* referrerURL, Optional<String*> srcdocSource = {});
-    void dispose();
+    void dispose(Optional<PreviousDocumentTiming*> outgoing = {});
     void onIdle();
 
     Document* open(Document* responsibleDoc, String* type, String* replace);

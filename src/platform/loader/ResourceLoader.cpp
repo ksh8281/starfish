@@ -19,6 +19,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 
 #include "platform/loader/ResourceLoader.h"
 
@@ -651,7 +652,8 @@ void ResourceLoader::fireDocumentOnLoadEventIfNeeded()
                         doc->window()
                             ->performance()
                             ->timing()
-                            ->m_loadEventStart = timestamp();
+                            ->m_loadEventStart =
+                            performanceClockMicroseconds() / 1000;
 
                         String* eventType = doc->starfish()
                                                 ->staticStrings()
@@ -660,7 +662,8 @@ void ResourceLoader::fireDocumentOnLoadEventIfNeeded()
                                              EventInit(false, false));
                         doc->window()->dispatchEventByUA(e);
                         doc->window()->performance()->timing()->m_loadEventEnd =
-                            timestamp();
+                            performanceClockMicroseconds() / 1000;
+                        doc->window()->performance()->finishNavigation();
                         if (!doc->browsingContext()
                                  ->isTopLevelBrowsingContext()) {
                             doc->browsingContext()

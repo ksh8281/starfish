@@ -261,7 +261,7 @@ section are supported.
 >
 > **Shadow DOM and Custom Elements are implemented.** `Element.attachShadow()`, `ShadowRoot`, `Slottable.assignedSlot`, and `HTMLSlotElement.assignedNodes()`/`assignedElements()`/`assign()` work, including named and manual slot assignment, the `slotchange` event, and spec event retargeting across shadow boundaries (`EventTarget.cpp` `retarget()`). `CustomElementRegistry` implements `define()`, `get()`, `getName()`, `whenDefined()`, and `upgrade()`. A shadow tree can be built imperatively (`createElement` + `appendChild`), from markup (`ShadowRoot.innerHTML`), or styled through `adoptedStyleSheets`. See the rows below, and the [Selectors](#selectors) section for `:host`/`::slotted`.
 >
-> **`PerformanceObserver` is not exposed at all** — it has no `.idl` file, so the constructor is `undefined`. There is no entry-buffer observation API; poll `performance.getEntries()` instead.
+> `PerformanceObserver` observes marks, measures and resource timing entries in windows and workers. Windows also expose navigation timing entries.
 >
 > **`SVG*` interfaces are exposed and rendered** — see the [SVG](#svg) section for the full supported surface.
 
@@ -2541,10 +2541,16 @@ Version-specific: Promoted extensions (`EXT_blend_minmax`, `OES_standard_derivat
 | `performance.now()`, `performance.timeOrigin` | Implemented. |
 | `performance.mark(name)`, `performance.measure(name, start, end)`, `performance.clearMarks()`, `performance.clearMeasures()`, `performance.clearResourceTimings()`, `performance.toJSON()` | Implemented. |
 | `performance.getEntries()`, `getEntriesByType()`, `getEntriesByName()` | Implemented. |
-| `performance.timing` | **Quirk: typed as `PerformanceResourceTiming` in IDL (not the spec's `PerformanceTiming`).** 11 timestamp attributes work; `connectStart/End`, `domLoading`, `domInteractive`, `domComplete`, `redirectStart/End`, `unloadEventStart/End` are `[Unimplemented]` — read back as `undefined`. |
+| `performance.timing` | Window exposes a legacy `PerformanceTiming` with epoch-based timestamps for the network, document readiness, load and previous-document unload events. |
+| `PerformanceResourceTiming` | Window and Worker record HTTP resource entries with initiator type, network phase times, protocol, sizes and response status. Cross-origin detail follows Timing-Allow-Origin and response tainting. `workerStart` is zero. |
+| `PerformanceNavigationTiming` | Window exposes a live navigation entry with document readiness and load event times. Previous-document unload times are available for same-origin navigation. |
+| `performance.setResourceTimingBufferSize()`, `onresourcetimingbufferfull` | Resource buffer capacity, overflow notifications and clearing are supported. |
+| `PerformanceMark`, `PerformanceMeasure` | `mark()` and `measure()` return the recorded entry. `new PerformanceMark()` creates an entry independently of the timeline. Both support cloned detail, and measures accept named marks or numeric times. |
+| `PerformanceEntry.id`, `navigationId` | Entries have per-global identifiers. Document entries share their navigation's ID and worker entries use navigation ID zero. |
 | `performance.navigation` | **Not exposed** (`undefined`). |
 | `performance.memory` | **Not exposed** (Chrome-specific). |
-| **Not exposed**: `PerformanceMark`, `PerformanceMeasure`, `PerformanceObserver`, `PerformanceNavigationTiming`, `PerformancePaintTiming`, `PerformanceLongTaskTiming`, `PerformanceServerTiming`, `PerformanceEventTiming` | Constructors are `undefined`. |
+| `PerformanceObserver`, `PerformanceObserverEntryList` | Observe `mark`, `measure` and `resource` entries in Window and Worker, plus `navigation` in Window. Supports buffered replay, dropped-entry counts, draining records and filtering callback lists. `PerformanceObserver.supportedEntryTypes` returns a frozen array shared across reads in the realm. |
+| **Not exposed**: `PerformancePaintTiming`, `PerformanceLongTaskTiming`, `PerformanceServerTiming`, `PerformanceEventTiming` | Constructors are `undefined`. |
 
 ### Crypto
 
@@ -3373,13 +3379,13 @@ The JS engine is **Escargot** built with `-DESCARGOT_LIBICU_SUPPORT=ON` (the LWE
 | `performance.memory` (Chrome `MemoryInfo`) | **`undefined`.** Already documented in §Performance; re-confirmed. |
 | `performance.measureUserAgentSpecificMemory()` | **`undefined`.** No IDL, no C++. |
 | `performance.navigation` | **`undefined`** (§Performance). |
-| `PerformanceObserver`, `PerformanceObserverEntryList` | **`undefined`** — long-tasks / paint-timing observation impossible. |
+| `PerformanceObserver`, `PerformanceObserverEntryList` | Window and Worker support `mark`, `measure` and `resource`. Window also supports `navigation`. |
 | `ReportingObserver`, `Report`, `ReportBody`, `DeprecationReport`, `InterventionReport` | **`undefined`.** No Reporting API. |
 | `navigator.sendBeacon(url, data)` | **`undefined`.** No CrashReporting/beaconing path; use `fetch(url, {keepalive:true})` instead — but note `keepalive` itself is not validated by LWE (see Fetch caveats). |
 | `globalThis.gc()`, `Memory`, `MemoryInfo` constructors | **`undefined`.** Escargot is built without a `--expose-gc` style hook, and BDWGC is not surfaced to JS. |
 | `__DevToolsHost`, `InspectorFrontendHost`, `InspectorBackend`, `CDP` | **`undefined`.** No DevTools/CDP runtime polyfills are exposed to page script. (The engine does ship a CDP *server* under `STARFISH_ENABLE_CDP`, off by default — it is driven out-of-process over a WebSocket, not from the page. See `docs/CDP.md`.) |
 | `debugger;` statement | **No-op** when built with default `-DENABLE_DEBUGGER=0`. Does not throw, does not pause; control flow continues. With `-DENABLE_DEBUGGER=1`, the statement enters Escargot's debugger protocol — see below. |
-| `performance.mark()` / `performance.measure()` / `getEntriesByType('measure')` | **Working** (§Performance). Verified: `mark a; mark b; measure m,a,b` returns one entry with non-zero `duration`. This is the only timing-instrumentation primitive available; build dashboards on top of `getEntries()`, not on a debugger. |
+| `performance.mark()` / `performance.measure()` / `getEntriesByType('measure')` | **Working** (§Performance). Verified: `mark a; mark b; measure m,a,b` returns one entry with non-zero `duration`. |
 
 **Build-time debugger (Escargot, not Inspector):**
 
@@ -3400,7 +3406,7 @@ LWE exposes Escargot's JS debugger protocol via `cmake -DENABLE_DEBUGGER=1` (def
 **Authoring guidance for LWE webapps:**
 
 - Do not write code that reads `performance.memory.usedJSHeapSize` / `…jsHeapSizeLimit`. There is no fallback — guard with `if (performance && performance.memory) { … }`.
-- For perf timing, stick to `performance.now()` + `performance.mark()` / `performance.measure()`. They are the only primitives that exist.
+- Use `performance.now()` for elapsed time and `PerformanceObserver` to observe user, resource and navigation timing entries.
 - For "is a debugger attached?" feature detection: there is no reliable signal. Apps that gate behavior on devtools presence should treat LWE as "always production".
 - `console.profile()`, `console.timeStamp()`, `console.count()` calls **throw `TypeError: Callee is not a function object`** (§Console). Feature-detect with `typeof console.profile === 'function'`.
 

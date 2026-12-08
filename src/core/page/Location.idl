@@ -14,7 +14,7 @@ interface Location {
   [Unforgeable, CrossOrigin] attribute DOMString hash;
 
   [Unforgeable, CrossOrigin] void assign(DOMString url);
-  [Unforgeable] void replace(DOMString url);
+  [Unforgeable, CallWith=ResponsibleDocument, RaisesException] void replace(USVString url);
   [Unforgeable, CrossOrigin] void reload();
 
   [Unimplemented, Unforgeable, SameObject] readonly attribute DOMStringList ancestorOrigins;

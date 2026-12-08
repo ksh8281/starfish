@@ -18,6 +18,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 
 #include "core/layout/StackingContext.h"
 #include "core/layout/PaintPassMemo.h"
@@ -2925,7 +2926,7 @@ bool StackingContext::fillGraphicsBufferContentsWithoutClipRect()
                                     ->webView()
                                     ->didFirstRenderingAfterWakeup() &&
                                 !isVisible && isEarlyPainting) {
-                                auto tick = longTickCount();
+                                auto tick = performanceClockMicroseconds();
                                 if (tick - m_owner->node()
                                                ->webView()
                                                ->lastRenderingTick() >

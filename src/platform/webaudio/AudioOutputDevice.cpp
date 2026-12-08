@@ -10,6 +10,7 @@
 #if defined(STARFISH_ENABLE_WEBAUDIO)
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 #include "platform/webaudio/AudioOutputDevice.h"
 
 #include "core/modules/webaudio/render/AudioBus.h"
@@ -303,7 +304,8 @@ namespace {
             queuedFrames < endFrame
                 ? endFrame - static_cast<uint64_t>(queuedFrames)
                 : 0;
-        const uint64_t nowUs = longTickCount();
+        const uint64_t nowUs =
+            coarsePerformanceMicroseconds(performanceClockMicroseconds());
         std::lock_guard<std::mutex> lock(state.timestampMutex);
         state.timestampContextTime =
             static_cast<double>(audibleFrame) / state.sampleRate;

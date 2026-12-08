@@ -28,6 +28,7 @@
 #define STARFISH_DEFAULT_IFRAME_HEIGHT 150
 
 namespace Starfish {
+struct PreviousDocumentTiming;
 
 class BrowsingContext;
 
@@ -95,11 +96,18 @@ public:
         return m_browsingContext;
     }
 
+    bool reportsResourceTiming() const
+    {
+        return m_reportsResourceTiming;
+    }
+
     void navigate(ResourceURL* url, HistoryManagerAction type,
                   ReferrerURL* referrerURL,
                   CustomHTMLIFrameElementType elementType =
                       CustomHTMLIFrameElementType::NotCustomHTMLIFrameElement,
-                  Optional<String*> srcdocSource = {});
+                  Optional<String*> srcdocSource = {},
+                  bool reportResourceTiming = false,
+                  Optional<uint64_t> navigationStart = {});
 
     String* nameAttr();
     void setNameAttr(String* name);
@@ -129,8 +137,9 @@ protected:
     Optional<HistoryManager*> m_historyManager;
     bool m_isContentDocumentDisabled;
 
+    bool m_reportsResourceTiming{ false };
     void loadSrc();
-    void unloadSrc();
+    void unloadSrc(Optional<PreviousDocumentTiming*> outgoing = {});
     void loadSrcDoc();
 };
 } // namespace Starfish

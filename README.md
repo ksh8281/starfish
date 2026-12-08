@@ -32,6 +32,10 @@ sudo apt-get install -y \
 sudo apt-get install -y asciidoc xmlto
 ```
 
+On Linux, installing `libpsl-dev` enables public-suffix checks for
+`Cross-Origin-Resource-Policy: same-site` across sibling hosts. Builds without
+libpsl restrict this policy to matching hosts.
+
 > Notes for newer Ubuntu (22.04+):
 > * `Jinja2` is installed via the distro package `python3-jinja2` (the old `python-pip` / `pip install Jinja2` no longer applies).
 > * `libfreetype-dev` / `libfontconfig-dev` are the current names (the `*6-dev` / `*1-dev` variants are transitional).

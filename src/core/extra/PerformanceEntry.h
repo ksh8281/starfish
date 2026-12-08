@@ -26,13 +26,8 @@
 namespace Starfish {
 
 // https://w3c.github.io/performance-timeline/#dom-performanceentry
-class PerformanceEntry final : public ScriptWrappable {
+class PerformanceEntry : public ScriptWrappable {
 public:
-    // Factory method to create a PerformanceEntry
-    static PerformanceEntry* create(ExecutionContext* executionContext,
-                                    String* name, String* entryType,
-                                    double startTime, double duration);
-
     PerformanceEntry(ExecutionContext* executionContext);
 
     virtual ScriptBindingInstance* scriptBindingInstance() override;
@@ -53,9 +48,23 @@ public:
     {
         return m_startTime;
     }
-    double duration() const
+    virtual double duration() const
     {
         return m_duration;
+    }
+
+    uint64_t id() const
+    {
+        return m_id;
+    }
+    uint64_t navigationId() const
+    {
+        return m_navigationId;
+    }
+    void assignIdentifiers(uint64_t id, uint64_t navigationId)
+    {
+        m_id = id;
+        m_navigationId = navigationId;
     }
 
     // Setters for internal use
@@ -76,8 +85,13 @@ public:
         m_duration = duration;
     }
 
+    ExecutionContext* executionContext() const
+    {
+        return m_executionContext;
+    }
+
     // toJSON
-    ScriptObject toJSON();
+    virtual ScriptObject toJSON();
 
 private:
     ExecutionContext* m_executionContext;
@@ -85,6 +99,23 @@ private:
     String* m_entryType;
     double m_startTime;
     double m_duration;
+    uint64_t m_id{ 0 };
+    uint64_t m_navigationId{ 0 };
+};
+class PerformanceUserTimingEntry : public PerformanceEntry {
+public:
+    using PerformanceEntry::PerformanceEntry;
+    ScriptValue detail() const
+    {
+        return m_detail;
+    }
+    ScriptObject toJSON() override;
+
+protected:
+    void setClonedDetail(ExecutionContext* context, ScriptValue detail);
+
+private:
+    ScriptValue m_detail{ scriptNull() };
 };
 } // namespace Starfish
 

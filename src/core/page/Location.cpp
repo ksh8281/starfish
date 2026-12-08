@@ -18,8 +18,11 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 #include "Starfish.h"
 #include "core/dom/Document.h"
+#include "core/dom/DOMException.h"
+#include "browser/history/HistoryManager.h"
 #include "core/dom/ExecutionContext.h"
 #include "core/page/Location.h"
 #include "core/util/URL.h"
@@ -110,20 +113,21 @@ String* Location::hash()
 }
 
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate-fragid
-// A URL that has a fragment and is otherwise identical to the current
-// document URL is a same-document fragment navigation: update the fragment,
-// scroll to the target, and fire hashchange -- never reload. `replace()`
-// already special-cases the literal "#..." input for this; this generalizes
-// the check to any URL (relative or absolute) that resolves to "same
-// document, different fragment" so setHref/assign get the same behavior.
-bool Location::tryFragmentNavigate(ResourceURL* url)
+// Same-document navigation updates the current document before hashchange.
+bool Location::tryFragmentNavigate(ResourceURL* url, bool replaceEntry)
 {
     if (url->hash()->isEmpty()) {
         return false;
     }
-    if (!url->serialize(true)->equals(
-            document()->documentURI()->serialize(true))) {
+    ResourceURL* current = document()->documentURI();
+    // serialize(true) also removes credentials for referrer serialization.
+    if (!url->serialize(true)->equals(current->serialize(true)) ||
+        !url->username()->equals(current->username()) ||
+        !url->password()->equals(current->password())) {
         return false;
+    }
+    if (replaceEntry) {
+        document()->browsingContext()->historyManager()->replace(url);
     }
     setHash(url->hash());
     return true;
@@ -222,34 +226,42 @@ void Location::assign(String* url, ReferrerURL* referrerURL,
     assign(r, referrerURL, false, source);
 }
 
-static void navigateImpl(BrowsingContext* ctx, ResourceURL* url,
-                         ReferrerURL* referrerURL, HistoryManagerAction action)
+static void navigateImpl(
+    BrowsingContext* ctx, ResourceURL* url, ReferrerURL* referrerURL,
+    HistoryManagerAction action,
+    uint64_t navigationStart =
+        coarsePerformanceMicroseconds(performanceClockMicroseconds()))
 {
     if (url->isFileURL() &&
         !ctx->document()->executionContext()->allowLocalFileAccess(url)) {
         return;
     }
     if (ctx->isTopLevelBrowsingContext()) {
-        ctx->webView()->navigateAsync(url, action, referrerURL);
+        ctx->webView()->navigateAsync(url, action, referrerURL,
+                                      navigationStart);
     } else {
         struct Param : public gc {
             BrowsingContext* ctx;
             ResourceURL* url;
             ReferrerURL* referrerURL;
             HistoryManagerAction action;
+            uint64_t navigationStart;
         };
         Param* p = new Param;
         p->ctx = ctx;
         p->url = url;
         p->referrerURL = referrerURL;
         p->action = action;
+        p->navigationStart = navigationStart;
 
         ctx->webView()->messageLoop()->addIdler(
             ctx->window(),
             [](size_t handle, void* data) {
                 Param* p = (Param*)data;
-                p->ctx->sourceElement()->navigate(p->url, p->action,
-                                                  p->referrerURL);
+                p->ctx->sourceElement()->navigate(
+                    p->url, p->action, p->referrerURL,
+                    CustomHTMLIFrameElementType::NotCustomHTMLIFrameElement, {},
+                    false, p->navigationStart);
             },
             p);
     }
@@ -263,12 +275,14 @@ void Location::assign(ResourceURL* url, bool force, NavigationSource source)
 class HeaderResourceClient : public ResourceClient {
 public:
     HeaderResourceClient(Location* location, ResourceURL* url,
-                         ReferrerURL* referrerURL, bool force, Resource* res)
+                         ReferrerURL* referrerURL, bool force, Resource* res,
+                         bool reload)
         : ResourceClient(res)
         , m_location(location)
         , m_url(url)
         , m_referrerURL(referrerURL)
         , m_force(force)
+        , m_reload(reload)
     {
     }
 
@@ -330,11 +344,14 @@ private:
                 ShouldOverrideUrlLoading, (void*)p);
         } else {
             if (canNavigate) {
-                if (m_force || !m_location->url()->urlString()->equals(
-                                   m_url->urlString())) {
+                if (m_reload || m_force ||
+                    !m_location->url()->urlString()->equals(
+                        m_url->urlString())) {
                     navigateImpl(m_location->document()->browsingContext(),
                                  m_url, m_referrerURL,
-                                 HistoryManagerAction::Add);
+                                 m_reload ? HistoryManagerAction::Reload
+                                          : HistoryManagerAction::Add,
+                                 m_navigationStart);
                 }
             }
         }
@@ -387,6 +404,9 @@ private:
     ResourceURL* m_url;
     ReferrerURL* m_referrerURL;
     bool m_force;
+    bool m_reload;
+    uint64_t m_navigationStart{ coarsePerformanceMicroseconds(
+        performanceClockMicroseconds()) };
 };
 
 void Location::assign(ResourceURL* url, ReferrerURL* referrerURL, bool force,
@@ -409,7 +429,8 @@ void Location::assign(ResourceURL* url, ReferrerURL* referrerURL, bool force,
     // check whether the resource can be displayed
     HeaderResource* resource = document()->resourceLoader().fetchHeader(url);
     resource->addResourceClient(
-        new HeaderResourceClient(this, url, referrerURL, force, resource));
+        new HeaderResourceClient(this, url, referrerURL, force, resource,
+                                 source == NavigationSource::Reload));
 
     RequestData* reqData = new RequestData();
     reqData->m_url = url;
@@ -422,13 +443,30 @@ void Location::assign(ResourceURL* url, ReferrerURL* referrerURL, bool force,
     resource->request(reqData, true);
 }
 
-void Location::replace(String* url)
+void Location::replace(Document* entryDocument, String* url)
 {
-    if (url->startsWith("#")) {
-        setHash(url);
-    } else if (ResourceURL::isValidURL(url)) {
-        navigateImpl(document()->browsingContext(), new ResourceURL(url),
-                     new ReferrerURL(document()->documentURI()),
+    if (!document()->isFullyActive()) {
+        return;
+    }
+    // HTML parses against the entry settings object's API base URL, which
+    // can differ from the target Location's document and its <base>.
+    ResourceURL* target =
+        new ResourceURL(url, entryDocument->baseURL()->urlString());
+    if (!target->isValid() || ((target->isHTTPFamilyURL() ||
+                                target->isWSURL() || target->isWSSURL()) &&
+                               target->hostname()->isEmpty())) {
+        throw new DOMException(entryDocument->executionContext(),
+                               DOMException::SYNTAX_ERR,
+                               "Invalid navigation URL");
+    }
+    if (target->isFileURL() &&
+        !entryDocument->executionContext()->allowLocalFileAccess(target)) {
+        return;
+    }
+    if (!tryFragmentNavigate(target, true)) {
+        navigateImpl(document()->browsingContext(), target,
+                     new ReferrerURL(entryDocument->documentURI(),
+                                     entryDocument->referrerPolicy()),
                      HistoryManagerAction::Replace);
     }
 }
@@ -436,6 +474,6 @@ void Location::replace(String* url)
 void Location::reload(bool force)
 {
     ResourceURL* newUrl = new ResourceURL(*url());
-    assign(newUrl, force);
+    assign(newUrl, force, NavigationSource::Reload);
 }
 } // namespace Starfish

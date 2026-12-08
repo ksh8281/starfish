@@ -18,6 +18,12 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/Performance.h"
+#ifdef STARFISH_WEBWORKER_NOT_HOST
+#include "core/dom/Document.h"
+#include "core/dom/HTMLIFrameElement.h"
+#include "core/page/BrowsingContext.h"
+#endif
 #include <curl/curl.h>
 
 #include "Starfish.h"
@@ -104,8 +110,10 @@ private:
     bool m_isAbort = false;
 };
 
-ResourceRequest::ResourceRequest(ExecutionContext* executionContext)
-    : m_executionContext(executionContext)
+ResourceRequest::ResourceRequest(ExecutionContext* executionContext,
+                                 Consumer consumer)
+    : m_consumer(consumer)
+    , m_executionContext(executionContext)
     , m_requestData(nullptr)
     , m_preflightRequestData(nullptr)
     , m_requestWebOrigin(nullptr)
@@ -184,6 +192,11 @@ void ResourceRequest::handleError(ProgressState error,
                                   RequestErrorType errorType)
 {
     m_requestError = errorType;
+    // Fetch reports an opaque timing entry for a network error. Never use
+    // the transport's status, byte counts or phases after a failed check.
+    if (m_didSend && m_timingInitiator) {
+        recordTiming({}, false, false);
+    }
     changeReadyState(ReadyState::Done, true);
     changeProgress(ProgressState::Progress, true);
     changeProgress(error, true);
@@ -271,16 +284,9 @@ void ResourceRequest::changeReadyState(ReadyState readyState,
         if (m_responseData->m_corsTainted ||
             (!executionContext()->webOrigin()->isSameOrigin(resWebOrigin) &&
              !resWebOrigin->isOpaque())) {
-            // 14.1 If request's response tainting is "cors", then:
-            m_responseData->m_type = ResponseType::Cors;
+            m_responseData->m_type =
+                isNoCorsFetch() ? ResponseType::Opaque : ResponseType::Cors;
         } else {
-            // 14.2 Set response to the following filtered response with
-            // response as its internal response, depending on request's
-            // response tainting: "basic" for a same-origin response. The
-            // header list a script may see is narrowed accordingly where the
-            // response is exposed (Response::setHeadersFromHeaderMap and
-            // XMLHttpRequest's header getters). An "opaque" filtered
-            // response for no-cors cross-origin requests is still TODO.
             m_responseData->m_type = ResponseType::Basic;
         }
     } else if (readyState == ReadyState::Done) {
@@ -386,11 +392,58 @@ void ResourceRequest::send(String* body, bool allowCache)
 {
     executionContext()->addPointerInRootSet(this);
     m_didSend = true;
+    if (m_timingInitiator)
+        m_fetchStart = Performance::forContext(executionContext())->now();
 
     STARFISH_ASSERT(m_jobDelegate);
     m_jobDelegate->send(body, allowCache);
 
     changeProgress(ProgressState::LoadStart, true);
+}
+
+Optional<ExecutionContext*> ResourceRequest::embeddingTimingContext()
+{
+#ifdef STARFISH_WEBWORKER_NOT_HOST
+    if (requestDestination() == RequestDestination::Document &&
+        executionContext()->hasDocument()) {
+        auto* context = executionContext()->document()->browsingContext();
+        if (!context->isTopLevelBrowsingContext()) {
+            auto* frame = context->sourceElement();
+            if (frame->browsingContext() == context &&
+                frame->reportsResourceTiming())
+                return frame->document()->executionContext();
+        }
+    }
+#endif
+    return {};
+}
+
+void ResourceRequest::recordTiming(const ResourceTimingInfo& network,
+                                   bool parentTimingAllowed,
+                                   bool parentBodyInfoAllowed)
+{
+    if (!m_timingInitiator || !url()->isHTTPFamilyURL())
+        return;
+    auto* initiator = m_timingInitiator.value();
+    m_timingInitiator = NullOption;
+    auto* performance = Performance::forContext(executionContext());
+    double end = std::max(m_fetchStart, performance->now());
+    auto timing = network;
+    timing.networkStart = std::max(m_fetchStart, network.networkStart -
+                                                     performance->timeOrigin());
+    performance->recordResource(url()->urlString(), initiator, m_fetchStart,
+                                end, timing);
+    if (auto parent = embeddingTimingContext()) {
+        auto* parentPerformance = Performance::forContext(parent.value());
+        double offset =
+            performance->timeOrigin() - parentPerformance->timeOrigin();
+        timing.networkStart += offset;
+        timing.timingAllowed = parentTimingAllowed;
+        timing.bodyInfoAllowed = parentBodyInfoAllowed;
+        parentPerformance->recordResource(
+            url()->urlString(), String::createASCIIStringWithNoCopy("iframe"),
+            m_fetchStart + offset, end + offset, timing);
+    }
 }
 
 bool ResourceRequest::isSameOriginRequest()

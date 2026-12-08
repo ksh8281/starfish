@@ -114,8 +114,10 @@ private:
             if (std::get<2>(source) == FontFaceSrcData::Unknown) {
                 continue;
             }
-            auto* candidate =
-                loader()->fetchFont(new ResourceURL(name, url()->urlString()));
+            auto* resolved = new ResourceURL(name, url()->urlString());
+            if (!url()->timingVisible())
+                resolved->suppressTiming();
+            auto* candidate = loader()->fetchFont(resolved);
             candidate->addResourceClient(new CandidateClient(candidate, this));
             candidate->requestIfNeeded();
             if (!candidate->isFaildToFetchResource()) {
@@ -156,6 +158,8 @@ void FontResource::requestIfNeeded()
     RequestData* requestData = new RequestData();
     requestData->m_url = url();
     requestData->m_referrer = new ReferrerURL(document->documentURI());
+    // CSS Fonts fetches URL sources in anonymous CORS mode.
+    requestData->m_mode = RequestMode::CORS;
     requestData->m_destination = RequestDestination::Font;
     requestData->m_syncLevel = RequestSyncLevel::SyncIfAlreadyLoaded;
 

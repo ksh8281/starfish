@@ -100,6 +100,11 @@ String* FontFaceSet::status() const
 // https://drafts.csswg.org/css-font-loading/#dom-fontfaceset-ready
 Promise* FontFaceSet::ready()
 {
+    // CSS Font Loading waits for the layout that determines which fonts are
+    // needed. A DOM mutation can introduce a new face after ready fulfilled.
+    if (m_isReadyPromiseFulfilled && isPendingOnTheEnvironment()) {
+        m_document->webView()->layoutIfNeeded(false);
+    }
     if (!m_readyPromise) {
         m_readyPromise = new Promise(
             m_document->executionContext()->scriptBindingInstance());

@@ -22,6 +22,8 @@
 
 #include "core/modules/resource_request/ResourceRequestJob.h"
 
+#include "platform/network/http/ResourceTimingInfo.h"
+
 namespace Starfish {
 
 class ResourceRequest;
@@ -61,6 +63,22 @@ struct NetworkURLWorkerData {
     std::unique_ptr<HTTPTransaction> httpTransaction;
     std::vector<char> pendingResponseData;
     bool responseSpaceReserved;
+    ResourceTimingInfo timing;
+    struct TimingAccess {
+        explicit TimingAccess(std::string origin)
+            : origin(std::move(origin))
+        {
+        }
+        void checkHop(const std::string& hopOrigin, const HeaderMap& headers,
+                      bool redirect);
+        std::string origin;
+        std::string lastRedirectOrigin;
+        bool crossOrigin{ false };
+        bool originTainted{ false };
+        bool allowed{ true };
+    };
+    TimingAccess timingAccess;
+    std::unique_ptr<TimingAccess> parentTimingAccess;
 #ifdef STARFISH_ENABLE_HTTPCACHE
     HTTPCacheEntry* cachedEntry;
 #endif

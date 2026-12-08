@@ -332,7 +332,10 @@ Promise* WorkerGlobalScope::createImageBitmap(
 Performance* WorkerGlobalScope::performance()
 {
     TRACE_SCOPE(HOST);
-    return Performance::create(executionContext());
+    if (!m_performance) {
+        m_performance = Performance::create(executionContext());
+    }
+    return m_performance.value();
 }
 
 #if defined(STARFISH_ENABLE_IDB)

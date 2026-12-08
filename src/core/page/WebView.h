@@ -194,9 +194,11 @@ public:
 
     void loadHTMLDocument(String* filePath); // navigate function helper
     void navigate(ResourceURL* url, HistoryManagerAction type,
-                  ReferrerURL* referrerURL);
+                  ReferrerURL* referrerURL,
+                  Optional<uint64_t> navigationStart = {});
     void navigateAsync(ResourceURL* url, HistoryManagerAction type,
-                       ReferrerURL* referrerURL);
+                       ReferrerURL* referrerURL,
+                       Optional<uint64_t> navigationStart = {});
 
     ScriptEngineInstance* scriptEngineInstance()
     {
@@ -722,7 +724,8 @@ private:
     void initStorage();
 
     void navigateCrossDocument(ResourceURL* url, HistoryManagerAction type,
-                               ReferrerURL* referrerURL);
+                               ReferrerURL* referrerURL,
+                               Optional<uint64_t> navigationStart = {});
 
     void navigateSameDocument(ResourceURL* url, HistoryManagerAction type,
                               ReferrerURL* referrerURL);

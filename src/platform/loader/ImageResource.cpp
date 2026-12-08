@@ -78,6 +78,7 @@ void ImageResource::requestForElement(Element* element)
     reqData->m_url = url();
     reqData->m_referrer = new ReferrerURL(document->documentURI(), policy);
     reqData->m_destination = RequestDestination::Image;
+    reqData->m_timingInitiator = element->localName();
 
     if (reqData->m_url->isFileURL()) {
         reqData->m_syncLevel = RequestSyncLevel::AlwaysSync;

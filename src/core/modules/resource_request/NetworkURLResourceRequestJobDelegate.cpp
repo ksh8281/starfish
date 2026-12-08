@@ -51,6 +51,10 @@
 #include "core/page/WebBase.h"
 #include "core/dom/WebOrigin.h"
 
+#ifdef STARFISH_HAVE_LIBPSL
+#include <libpsl.h>
+#endif
+
 #ifndef STARFISH_CURL_HANDLE_CACHE_CLEAR_TIMEOUT_IN_MS
 #define STARFISH_CURL_HANDLE_CACHE_CLEAR_TIMEOUT_IN_MS 5000
 #endif
@@ -84,10 +88,14 @@ NetworkURLWorkerData::NetworkURLWorkerData(ResourceRequest* orgRequest)
     , helper(nullptr)
     , curlMultiRequestData(
           orgRequest->webBase()->useHttp2() && !orgRequest->isSync()
-              ? new(NoGC) CurlMultiRequestData(new Semaphore(0))
+              ? new (NoGC) CurlMultiRequestData(new Semaphore(0))
               : nullptr)
     , httpTransaction(HTTPTransaction::create(curlMultiRequestData))
     , responseSpaceReserved(false)
+    , timingAccess(orgRequest->executionContext()
+                       ->webOrigin()
+                       ->serialize()
+                       ->toUTF8NonGCString())
 #ifdef STARFISH_ENABLE_HTTPCACHE
     , cachedEntry(nullptr)
 #endif
@@ -99,6 +107,10 @@ NetworkURLWorkerData::NetworkURLWorkerData(ResourceRequest* orgRequest)
 #ifdef STARFISH_ENABLE_NETWORK_PROFILING
     NetworkURLWorkerData::reqCnt++;
 #endif
+    if (auto parent = orgRequest->embeddingTimingContext()) {
+        parentTimingAccess.reset(new TimingAccess(
+            parent->webOrigin()->serialize()->toUTF8NonGCString()));
+    }
 }
 
 NetworkURLWorkerData::~NetworkURLWorkerData()
@@ -214,7 +226,7 @@ void* NetworkURLResourceRequestJobDelegate::networkWorker(void* data)
             nwd->request->m_responseHeaders->httpHeaderMap()->headerMap());
     }
 
-    nwd->httpTransaction->start();
+    nwd->httpTransaction->start(nwd->timing);
 
     // A response without a body reaches no write callback.
     if (nwd->httpTransaction->res() == CURLE_OK && !curlFollowedLastHop(nwd)) {
@@ -274,6 +286,7 @@ void* NetworkURLResourceRequestJobDelegate::httpCacheWorker(void* data)
 #endif
     }
     if (ret) {
+        nwd->timing.localCache = true;
         request->m_responseData->m_status = 200;
         nwd->helper->responseHandlerWrapper(nwd);
     } else {
@@ -305,6 +318,9 @@ void NetworkURLWorkerHelper::abortHandeler(size_t handle, void* data)
     nwd->~NetworkURLWorkerData();
     GC_FREE(nwd);
 }
+
+static bool allowsTiming(const HeaderMap& headers, const std::string& origin);
+static std::string curlURLOrigin(const char* url, const char* base = nullptr);
 
 void NetworkURLWorkerHelper::responseHandler(size_t handle, void* data)
 {
@@ -346,7 +362,8 @@ void NetworkURLWorkerHelper::responseHandler(size_t handle, void* data)
         }
 #ifdef STARFISH_ENABLE_HTTPCACHE
         Optional<HTTPCache*> cache = nwd->request->starfish()->httpCache();
-        if (cache.hasValue() && !nwd->request->isRedirected()) {
+        if (cache.hasValue() && !nwd->request->isRedirected() &&
+            !(nwd->request->isNoCorsFetch() && nwd->corsFlag)) {
             // FIXME : remove '!nwd->corsPreflightFlag'
             // When 'network-or-cache-fetch' is implemented, the response for
             // request that has useCorsPreflightFlag can be cached.
@@ -358,6 +375,35 @@ void NetworkURLWorkerHelper::responseHandler(size_t handle, void* data)
             }
         }
 #endif
+        auto* request = nwd->request;
+        auto& timing = nwd->timing;
+        if (timing.localCache) {
+            timing.timingAllowed = request->isSameOriginRequest() ||
+                                   allowsTiming(request->responseHeaderMap(),
+                                                nwd->timingAccess.origin);
+            timing.encodedBytes = request->response().size();
+        }
+        timing.validatedCache = request->status() == 304;
+        timing.status = request->status();
+        timing.bodyInfoAllowed = (request->isSameOriginRequest() &&
+                                  !nwd->timingAccess.crossOrigin) ||
+                                 (request->requestMode() == RequestMode::CORS &&
+                                  request->m_responseData->m_passedCorsCheck);
+        timing.decodedBytes =
+            request->response().size() + nwd->pendingResponseData.size();
+        bool parentAllowed = false;
+        bool parentBody = false;
+        if (nwd->parentTimingAccess) {
+            auto& access = *nwd->parentTimingAccess;
+            if (timing.localCache)
+                access.checkHop(
+                    curlURLOrigin(
+                        nwd->httpTransaction->httpRequest().url().c_str()),
+                    request->responseHeaderMap(), false);
+            parentAllowed = access.allowed;
+            parentBody = !access.crossOrigin;
+        }
+        request->recordTiming(timing, parentAllowed, parentBody);
         nwd->request->handleResponseEOF();
     } else if (nwd->httpTransaction->res() == CURLE_OPERATION_TIMEDOUT) {
         auto s = nwd->request->url()->urlString()->toUTF8NonGCString();
@@ -584,16 +630,16 @@ void NetworkURLResourceRequestJobDelegate::send(String* body, bool allowCache)
 
     // https://fetch.spec.whatwg.org/#ref-for-use-cors-preflight-flag%E2%91%A1
     if (!m_orgProxy->isSameOriginRequest()) {
-        if (m_orgProxy->useCorsPreflightFlag() ||
-            (m_orgProxy->unsafeRequestFlag() &&
-             (!FetchUtils::isCorsSafelistedMethod(m_orgProxy->method()) ||
-              nwd->hasCorsUnsafeRequestHeaderNames))) {
-            m_orgProxy->setResponseTainting(ResponseTainting::Cors);
-            nwd->corsFlag = true;
-            nwd->corsPreflightFlag = true;
+        nwd->corsFlag = true;
+        if (m_orgProxy->isNoCorsFetch()) {
+            m_orgProxy->setResponseTainting(ResponseTainting::Opaque);
         } else {
             m_orgProxy->setResponseTainting(ResponseTainting::Cors);
-            nwd->corsFlag = true;
+            nwd->corsPreflightFlag =
+                m_orgProxy->useCorsPreflightFlag() ||
+                (m_orgProxy->unsafeRequestFlag() &&
+                 (!FetchUtils::isCorsSafelistedMethod(m_orgProxy->method()) ||
+                  nwd->hasCorsUnsafeRequestHeaderNames));
         }
     }
 
@@ -744,7 +790,34 @@ void NetworkURLResourceRequestJobDelegate::fillHeadersWithClientHeaders(
     headers.append(HTTPHeaderMap::kHost,
                    m_orgProxy->url()->host()->toUTF8NonGCString());
 
-    if (!m_orgProxy->isSameOriginRequest()) {
+    if (m_orgProxy->isNoCorsFetch()) {
+        if (m_orgProxy->method()->equals("POST")) {
+            // Fetch's append-Origin algorithm applies the referrer policy
+            // to non-CORS POSTs. A policy can require an opaque Origin.
+            ReferrerPolicy policy = m_orgProxy->referrer()->policy();
+            bool hideOrigin = policy == ReferrerPolicy::NoReferrer ||
+                              (policy == ReferrerPolicy::SameOrigin &&
+                               !m_orgProxy->isSameOriginRequest());
+            if (policy == ReferrerPolicy::NoReferrerWhenDowngrade ||
+                policy == ReferrerPolicy::StrictOrigin ||
+                policy == ReferrerPolicy::StrictOriginWhenCrossOrigin ||
+                policy == ReferrerPolicy::Empty) {
+                auto* origin = m_orgProxy->executionContext()->webOrigin();
+                auto sourceURL = origin->url();
+                hideOrigin =
+                    !origin->isOpaque() && sourceURL &&
+                    sourceURL->protocolKind() == ResourceURL::HTTPS_PROTOCOL &&
+                    m_orgProxy->url()->protocolKind() !=
+                        ResourceURL::HTTPS_PROTOCOL;
+            }
+            headers.append(HTTPHeaderMap::kOrigin,
+                           hideOrigin ? "null"
+                                      : m_orgProxy->executionContext()
+                                            ->webOrigin()
+                                            ->serialize()
+                                            ->toUTF8NonGCString());
+        }
+    } else if (!m_orgProxy->isSameOriginRequest()) {
         headers.append(HTTPHeaderMap::kOrigin, m_orgProxy->executionContext()
                                                    ->webOrigin()
                                                    ->serialize()
@@ -919,6 +992,12 @@ size_t NetworkURLResourceRequestJobDelegate::curlWriteCallback(void* ptr,
     if (!curlFollowedLastHop(nwd)) {
         nwd->isAborted = true;
         return 0;
+    }
+
+    // A script fetch never consumes the internal bytes of an opaque
+    // response. Drain the transfer without allocating a response buffer.
+    if (request->isNoCorsFetch() && nwd->corsFlag) {
+        return realSize;
     }
 
     const char* memPtr = (const char*)ptr;
@@ -1103,7 +1182,7 @@ static bool checkCORSPreflight(NetworkURLWorkerData* nwd)
 // Serializes url's scheme, host and port ("" if unparsable) with curl's
 // parser, as this runs on the network thread and must stay off the GC heap.
 // A relative url is resolved against base.
-static std::string curlURLOrigin(const char* url, const char* base = nullptr)
+static std::string curlURLOrigin(const char* url, const char* base)
 {
     std::string origin;
 #if LIBCURL_VERSION_NUM < 0x073E00
@@ -1130,6 +1209,65 @@ static std::string curlURLOrigin(const char* url, const char* base = nullptr)
     curl_url_cleanup(handle);
     std::transform(origin.begin(), origin.end(), origin.begin(), ::tolower);
     return origin;
+#endif
+}
+
+// An explicit CORP policy also applies to an unreadable no-cors response.
+static bool blocksOpaqueResponse(const std::string& client,
+                                 const std::string& resource,
+                                 const HeaderMap& headers)
+{
+    auto policy = headers.find("cross-origin-resource-policy");
+    if (policy == headers.end() ||
+        (policy->second != "same-origin" && policy->second != "same-site")) {
+        return false;
+    }
+    const auto source = curlURLOrigin(client.c_str());
+    if (source.empty() || resource.empty()) {
+        return true;
+    }
+    if (source == resource) {
+        return false;
+    }
+    if (policy->second == "same-origin") {
+        return true;
+    }
+    // Fetch permits a schemelessly same-site resource unless an HTTP
+    // client would be reading an HTTPS resource. curlURLOrigin serializes
+    // each origin as scheme|host|port|.
+    if (source.compare(0, 6, "https|") != 0 &&
+        resource.compare(0, 6, "https|") == 0) {
+        return true;
+    }
+    auto host = [](const std::string& origin) {
+        auto start = origin.find('|') + 1;
+        return origin.substr(start, origin.find('|', start) - start);
+    };
+    const auto sourceHost = host(source);
+    const auto resourceHost = host(resource);
+    if (sourceHost == resourceHost) {
+        return false;
+    }
+#ifdef STARFISH_HAVE_LIBPSL
+    // IP addresses and public suffixes have no registrable domain. Only
+    // exact host equality above can make them same-site.
+    auto registrableDomain =
+        [](const std::string& name) -> Optional<const char*> {
+        if (name.empty() || name.front() == '[' ||
+            name.find_first_not_of("0123456789.") == std::string::npos) {
+            return {};
+        }
+        if (Optional<const psl_ctx_t*> list = psl_builtin()) {
+            return psl_registrable_domain(list.value(), name.c_str());
+        }
+        return {};
+    };
+    auto first = registrableDomain(sourceHost);
+    auto second = registrableDomain(resourceHost);
+    return !first || !second || strcmp(first.value(), second.value()) != 0;
+#else
+    // The port has no public suffix data with which to establish same-site.
+    return true;
 #endif
 }
 
@@ -1247,6 +1385,43 @@ static bool checkCors(NetworkURLWorkerData* nwd)
     return false;
 }
 
+// Fetch applies Timing-Allow-Origin separately at every hop of a redirect.
+static bool allowsTiming(const HeaderMap& headers, const std::string& origin)
+{
+    auto it = headers.find(HTTPHeaderMap::kTimingAllowOrigin);
+    if (it == headers.end())
+        return false;
+    const std::string& value = it->second;
+    for (size_t start = 0; start < value.size();) {
+        size_t end = value.find(',', start);
+        auto token =
+            value.substr(start, end == std::string::npos ? end : end - start);
+        StringUtils::trimHTTPWhitespace(token);
+        if (token == "*" || token == origin)
+            return true;
+        if (end == std::string::npos)
+            break;
+        start = end + 1;
+    }
+    return false;
+}
+
+void NetworkURLWorkerData::TimingAccess::checkHop(const std::string& hopOrigin,
+                                                  const HeaderMap& headers,
+                                                  bool redirect)
+{
+    auto initialOrigin = curlURLOrigin(origin.c_str());
+    bool same = !initialOrigin.empty() && initialOrigin == hopOrigin;
+    if (!lastRedirectOrigin.empty() && lastRedirectOrigin != initialOrigin &&
+        lastRedirectOrigin != hopOrigin)
+        originTainted = true;
+    crossOrigin |= !same;
+    allowed &=
+        !crossOrigin || allowsTiming(headers, originTainted ? "null" : origin);
+    if (redirect)
+        lastRedirectOrigin = hopOrigin;
+}
+
 size_t NetworkURLResourceRequestJobDelegate::curlWriteHeaderCallback(
     void* ptr, size_t size, size_t nmemb, void* data)
 {
@@ -1274,6 +1449,28 @@ size_t NetworkURLResourceRequestJobDelegate::curlWriteHeaderCallback(
                       location != response.headers().headerMap().end() &&
                       !location->second.empty();
 
+    if (isEndOfHeaders && request->m_responseData->m_status >= 200 &&
+        !nwd->httpTransaction->inPreflightRequest()) {
+        char* effective = nwd->httpTransaction->effectiveURL();
+        auto hopOrigin = effective ? curlURLOrigin(effective) : std::string();
+        if (request->isNoCorsFetch()) {
+            auto mode = request->requestData()->m_redirect;
+            if (blocksOpaqueResponse(nwd->timingAccess.origin, hopOrigin,
+                                     response.headers().headerMap()) ||
+                (mode != RequestRedirect::Follow &&
+                 (nwd->corsFlag || isRedirect))) {
+                return 0;
+            }
+        }
+        nwd->timingAccess.checkHop(hopOrigin, response.headers().headerMap(),
+                                   isRedirect);
+        if (nwd->parentTimingAccess)
+            nwd->parentTimingAccess->checkHop(
+                hopOrigin, response.headers().headerMap(), isRedirect);
+        nwd->timing.timingAllowed = nwd->timingAccess.allowed;
+        if (isRedirect)
+            ++nwd->timing.redirects;
+    }
     // The CORS check applies to every final (non-1xx, non-redirect) response;
     // https://fetch.spec.whatwg.org/#concept-cors-check
     if (request->m_responseData->m_status >= HTTPStatusCode::HTTP_STATUS_OK &&
@@ -1287,7 +1484,9 @@ size_t NetworkURLResourceRequestJobDelegate::curlWriteHeaderCallback(
                 // when it lands back on the requester's origin.
                 request->m_responseData->m_corsTainted = nwd->corsFlag;
             }
-            if (nwd->corsFlag && !bypassesCors(request)) {
+            if (request->isNoCorsFetch()) {
+                request->m_responseData->m_corsTainted = nwd->corsFlag;
+            } else if (nwd->corsFlag && !bypassesCors(request)) {
                 bool allowed = true;
                 if (checkCors(nwd)) {
                     if (nwd->httpTransaction->inPreflightRequest()) {

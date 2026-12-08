@@ -183,6 +183,7 @@ protected:
     WorkerScriptController* m_workerScriptController{ nullptr };
     WorkerLocation* m_workerLocation{ nullptr };
     WorkerNavigator* m_workerNavigator{ nullptr };
+    Optional<Performance*> m_performance;
     Crypto* m_crypto{ nullptr };
     std::atomic_bool m_closing;
     String* m_inlineMainScript{ nullptr };
@@ -208,6 +209,7 @@ protected:
                    GC_WORD_OFFSET(WorkerGlobalScope, m_workerScriptController));
         GC_set_bit(desc, GC_WORD_OFFSET(WorkerGlobalScope, m_workerLocation));
         GC_set_bit(desc, GC_WORD_OFFSET(WorkerGlobalScope, m_workerNavigator));
+        GC_set_bit(desc, GC_WORD_OFFSET(WorkerGlobalScope, m_performance));
         GC_set_bit(desc, GC_WORD_OFFSET(WorkerGlobalScope, m_crypto));
         GC_set_bit(desc, GC_WORD_OFFSET(WorkerGlobalScope, m_inlineMainScript));
 #if defined(STARFISH_ENABLE_IDB)

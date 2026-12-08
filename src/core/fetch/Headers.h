@@ -53,6 +53,7 @@ public:
     Guard guard();
 
     void copyHeaders(Headers* src);
+    void initHeadersFromHeaders(Headers* headers);
     String* extractMIMEType();
 
     IterationSource<Optional<String*>, Optional<String*>>* startIteration(
@@ -72,7 +73,6 @@ private:
     ExecutionContext* m_executionContext;
     HeadersData* m_headersData;
 
-    void initHeadersFromHeaders(Headers* headers);
     void initHeadersFromArrayObject(ScriptObject object);
     void initHeadersFromObject(ScriptObject object);
 

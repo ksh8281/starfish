@@ -64,9 +64,12 @@ Fetch::Fetch(ExecutionContext* executionContext, Request* request,
     : m_executionContext(executionContext)
     , m_request(request)
     , m_response(nullptr)
-    , m_resourceRequest(new ResourceRequest(executionContext))
+    , m_resourceRequest(new ResourceRequest(executionContext,
+                                            ResourceRequest::Consumer::Fetch))
     , m_promise(promise)
 {
+    m_resourceRequest->setTimingInitiator(
+        String::createASCIIStringWithNoCopy("fetch"));
     m_resourceRequest->addResourceRequestClient(
         new FetchResourceRequestClient(this));
 }
@@ -152,6 +155,23 @@ void Fetch::start()
 
 void Fetch::success(ResourceRequest* request)
 {
+    if (request->responseType() == ResponseType::Opaque) {
+        // An opaque filtered response has an empty URL list, status zero,
+        // no headers and a null body. Its internal data cannot reach script.
+        // https://fetch.spec.whatwg.org/#concept-filtered-response-opaque
+        // A partial response requires a Range request and opaque bodies
+        // cannot be used to verify integrity metadata (Fetch, main fetch).
+        if (request->status() == 206 ||
+            !m_request->requestData()->m_integrity->isEmpty()) {
+            fail();
+            return;
+        }
+        m_response->setType(ResponseType::Opaque);
+        m_response->setStatus(0);
+        m_response->headers()->setGuard(Guard::Immutable);
+        m_promise->fulfill(m_response->scriptValue());
+        return;
+    }
     auto status = request->status();
     m_response->setStatus(status);
     m_response->setStatusText(httpStatusCodeToText(status));
@@ -179,8 +199,7 @@ Promise* Fetch::fetch(ExecutionContext* executionContext, RequestInfo& info)
     Promise* promise = new Promise(executionContext->scriptBindingInstance());
     Request* request = nullptr;
     try {
-        request = info.isRequestValue() ? info.getRequestValue()
-                                        : new Request(executionContext, info);
+        request = new Request(executionContext, info);
     } catch (DOMException* exception) {
         promise->reject(exception->scriptValue());
         return promise;
@@ -197,9 +216,7 @@ Promise* Fetch::fetch(ExecutionContext* executionContext, RequestInfo& info,
     Promise* promise = new Promise(executionContext->scriptBindingInstance());
     Request* request = nullptr;
     try {
-        request = info.isRequestValue()
-                      ? info.getRequestValue()
-                      : new Request(executionContext, info, init);
+        request = new Request(executionContext, info, init);
     } catch (DOMException* exception) {
         promise->reject(exception->scriptValue());
         return promise;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-present Samsung Electronics Co., Ltd
+ * Copyright (c) 2024-present Samsung Electronics Co., Ltd
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Lesser General Public
@@ -16,80 +16,65 @@
  *  Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301
  *  USA
  */
-#if !defined(__StarfishPerformanceResourceTiming__)
+
+#ifndef __StarfishPerformanceResourceTiming__
 #define __StarfishPerformanceResourceTiming__
 
-#include "binding/ScriptWrappable.h"
+#include "core/extra/PerformanceEntry.h"
+#include "platform/network/http/ResourceTimingInfo.h"
 
 namespace Starfish {
 
-class PerformanceResourceTiming : public ScriptWrappable {
-    friend class Window;
-    friend class Document;
-    friend class BrowsingContext;
-    friend class HTMLResourceClient;
-    friend class ResourceLoader;
-
+class PerformanceResourceTiming : public PerformanceEntry {
 public:
-    PerformanceResourceTiming(ExecutionContext* executionContext);
+    PerformanceResourceTiming(ExecutionContext* context, String* name,
+                              String* entryType, String* initiator,
+                              double start, double end,
+                              const ResourceTimingInfo& timing);
 
     DECLARE_SCRIPT_BINDING_REQUIRED_FUNCTIONS(PerformanceResourceTiming)
-
-    double domContentLoadedEventEnd() const
+    String* initiatorType() const
     {
-        return m_domContentLoadedEventEnd;
+        return m_initiator;
     }
-    double domContentLoadedEventStart() const
+    String* deliveryType() const;
+    String* nextHopProtocol() const;
+    double workerStart() const
     {
-        return m_domContentLoadedEventStart;
+        return 0;
     }
-    double domainLookupEnd() const
-    {
-        return m_responseStart;
-    }
-    double domainLookupStart() const
-    {
-        return m_requestStart;
-    }
-    double fetchStart() const
-    {
-        return m_requestStart;
-    }
-    double loadEventEnd() const
-    {
-        return m_loadEventEnd;
-    }
-    double loadEventStart() const
-    {
-        return m_loadEventStart;
-    }
-    double navigationStart() const
-    {
-        return m_requestStart;
-    }
-    double requestStart() const
-    {
-        return m_requestStart;
-    }
+    double redirectStart() const;
+    double redirectEnd() const;
+    double fetchStart() const;
+    double domainLookupStart() const;
+    double domainLookupEnd() const;
+    double connectStart() const;
+    double connectEnd() const;
+    double secureConnectionStart() const;
+    double requestStart() const;
+    double responseStart() const;
     double responseEnd() const
     {
-        return m_responseEnd;
+        return m_end;
     }
-    double responseStart() const
+    uint64_t transferSize() const;
+    uint64_t encodedBodySize() const;
+    uint64_t decodedBodySize() const;
+    uint16_t responseStatus() const;
+    ScriptObject toJSON();
+
+protected:
+    virtual double initialFetchStart() const
     {
-        return m_responseStart;
+        return startTime();
     }
+    void setResponseTiming(double end, const ResourceTimingInfo& timing);
+    ResourceTimingInfo m_timing;
 
 private:
-    ScriptBindingInstance* m_scriptBindingInstance;
-    double m_requestStart;
-    double m_responseStart;
-    double m_responseEnd;
-    double m_domContentLoadedEventStart;
-    double m_domContentLoadedEventEnd;
-    double m_loadEventStart;
-    double m_loadEventEnd;
+    double phase(double offset) const;
+    String* m_initiator;
+    double m_end;
 };
 } // namespace Starfish
-
 #endif

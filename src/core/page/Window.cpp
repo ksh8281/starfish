@@ -18,6 +18,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PreviousDocumentTiming.h"
 #include "Starfish.h"
 
 #include "core/page/Window.h"
@@ -232,7 +233,7 @@ void Window::unregisterAudioContext(AudioContext* context)
 
 #endif
 
-void Window::dispose()
+void Window::dispose(Optional<PreviousDocumentTiming*> outgoing)
 {
     webView()->localStorageNamespace()->removeWindow(this);
     webView()->sessionStorageNamespace()->removeWindow(this);
@@ -293,7 +294,7 @@ void Window::dispose()
     ResourceURL* url = m_document->documentURI();
     m_location->dispose();
     m_navigator->dispose();
-    m_document->dispose();
+    m_document->dispose(outgoing);
 #if defined(STARFISH_ENABLE_TTS)
     m_speechSynthesis->dispose();
 #endif

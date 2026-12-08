@@ -68,3 +68,13 @@ http://web-platform.test:8000/fetch/api/policies/csp-blocked.html
 http://www.web-platform.test:8000/url/data-uri-fragment.html
 http://web-platform.test:8000/fetch/data-urls/base64.any.html
 http://web-platform.test:8000/fetch/data-urls/base64.any.worker.html
+http://web-platform.test:8000/fetch/api/basic/mode-no-cors.sub.any.html
+http://web-platform.test:8000/fetch/api/basic/mode-no-cors.sub.any.worker.html
+http://web-platform.test:8000/fetch/api/headers/headers-no-cors.any.html
+http://web-platform.test:8000/fetch/api/redirect/redirect-back-to-original-origin.any.html
+http://web-platform.test:8000/fetch/api/cors/cors-basic.any.html
+http://web-platform.test:8000/fetch/cross-origin-resource-policy/fetch.any.html
+https://web-platform.test:8443/fetch/cross-origin-resource-policy/fetch.https.any.html
+http://web-platform.test:8000/fetch/cross-origin-resource-policy/syntax.any.html
+http://web-platform.test:8000/fetch/cross-origin-resource-policy/scheme-restriction.any.html
+https://web-platform.test:8443/fetch/cross-origin-resource-policy/scheme-restriction.https.window.html

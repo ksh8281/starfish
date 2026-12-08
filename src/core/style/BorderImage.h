@@ -62,8 +62,9 @@ public:
     bool operator==(const BorderImageImpl& o)
     {
         return m_repeatX == o.m_repeatX && m_repeatY == o.m_repeatY &&
-               m_url->equals(o.m_url) && m_sliceFill == o.m_sliceFill &&
-               m_slices == o.m_slices && m_widths == o.m_widths;
+               m_url->equals(o.m_url) && m_timingVisible == o.m_timingVisible &&
+               m_sliceFill == o.m_sliceFill && m_slices == o.m_slices &&
+               m_widths == o.m_widths;
     }
 
     bool operator!=(const BorderImageImpl& o)
@@ -101,7 +102,8 @@ public:
     BorderImageRepeatValue m_repeatY; // [border-image-repeat]
 
     // TODO: Need Image Data Structure
-    String* m_url;                  // [border-image-source]
+    String* m_url; // [border-image-source]
+    bool m_timingVisible{ true };
     bool m_sliceFill;               // [border-image-slice]
     BorderImageLengthBox m_slices;  // [border-image-slice]
     BorderImageLengthBox m_widths;  // [border-image-width]
@@ -156,9 +158,14 @@ public:
         return NULL;
     }
 
-    void setUrl(String* url)
+    bool timingVisible() const
+    {
+        return isNull() || m_data->m_timingVisible;
+    }
+    void setUrl(String* url, bool timingVisible = true)
     {
         data()->m_url = url;
+        data()->m_timingVisible = timingVisible;
     }
     void setSlices(const BorderImageLengthBox& slices)
     {

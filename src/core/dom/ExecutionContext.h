@@ -92,6 +92,11 @@ public:
         return m_scriptBindingInstance;
     }
 
+    void setNavigationStart(uint64_t time)
+    {
+        m_createdTick = time;
+    }
+
     uint64_t createdTick()
     {
         return m_createdTick;

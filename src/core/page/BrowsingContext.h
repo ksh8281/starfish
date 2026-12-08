@@ -24,6 +24,7 @@
 #include "core/layout/LayoutRepaintTracker.h"
 
 namespace Starfish {
+struct PreviousDocumentTiming;
 
 class Document;
 class Node;
@@ -100,7 +101,7 @@ public:
 
     void pause();
     void resume();
-    void dispose();
+    void dispose(Optional<PreviousDocumentTiming*> outgoing = {});
 
     void setNeedsStyleRecalc()
     {
@@ -356,7 +357,8 @@ private:
     // you can use this function from WebView::navigate or
     // HTMLIFrameElement::navigate
     void open(ResourceURL* url, HistoryManagerAction type,
-              ReferrerURL* referrerURL, Optional<String*> srcdocSource = {});
+              ReferrerURL* referrerURL, Optional<String*> srcdocSource = {},
+              Optional<const PreviousDocumentTiming*> previous = {});
 
     void didFocusEvent();
 #if defined(STARFISH_ANDROID)

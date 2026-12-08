@@ -55,6 +55,7 @@ public:
     }
 };
 
+class StyleResolver;
 class WebFont : public gc {
 public:
     // Empty storage for an Optional<WebFont> with no resolved face.
@@ -70,10 +71,12 @@ public:
     {
     }
 
-    WebFont(bool isFontStyleSpecified, bool isFontWeightSpecified,
-            String* familyName, FontStyleValue fontStyleValue,
-            char fontWeightValue, FontResource* fontResource,
+    WebFont(StyleResolver* owner, bool isFontStyleSpecified,
+            bool isFontWeightSpecified, String* familyName,
+            FontStyleValue fontStyleValue, char fontWeightValue,
+            FontResource* fontResource,
             UnicodeRangeList* unicodeRanges = nullptr)
+        : m_owner(owner)
     {
         m_unicodeRanges = unicodeRanges;
         m_fromLocal = false;
@@ -85,10 +88,11 @@ public:
         m_fontResource = fontResource;
     }
 
-    WebFont(bool isFontStyleSpecified, bool isFontWeightSpecified,
-            String* familyName, FontStyleValue fontStyleValue,
-            char fontWeightValue, String* localFontName,
-            UnicodeRangeList* unicodeRanges = nullptr)
+    WebFont(StyleResolver* owner, bool isFontStyleSpecified,
+            bool isFontWeightSpecified, String* familyName,
+            FontStyleValue fontStyleValue, char fontWeightValue,
+            String* localFontName, UnicodeRangeList* unicodeRanges = nullptr)
+        : m_owner(owner)
     {
         m_unicodeRanges = unicodeRanges;
         m_fromLocal = true;
@@ -98,6 +102,11 @@ public:
         m_fontStyleValue = fontStyleValue;
         m_fontWeightValue = fontWeightValue;
         m_localFontName = localFontName;
+    }
+
+    bool belongsTo(StyleResolver* resolver) const
+    {
+        return m_owner && m_owner.value() == resolver;
     }
 
     bool isFontStyleSpecified()
@@ -171,6 +180,7 @@ public:
     }
 
 private:
+    Optional<StyleResolver*> m_owner;
     bool m_fromLocal;
     bool m_isFontStyleSpecified;
     bool m_isFontWeightSpecified;

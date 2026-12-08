@@ -78,6 +78,7 @@ public:
 
         m_protocol = src.m_protocol;
         m_isValid = src.m_isValid;
+        m_timingVisible = src.m_timingVisible;
     }
     virtual ~ResourceURL(){};
 
@@ -97,6 +98,15 @@ public:
     String* baseURI() const;
 
     static bool isValidURL(String* url);
+
+    bool timingVisible() const
+    {
+        return m_timingVisible;
+    }
+    void suppressTiming()
+    {
+        m_timingVisible = false;
+    }
 
     bool isValid()
     {
@@ -254,6 +264,7 @@ protected:
     enum Protocol m_protocol;
 
     bool m_isValid;
+    bool m_timingVisible{ true };
 };
 
 class DocumentURL : public ResourceURL {

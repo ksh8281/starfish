@@ -516,6 +516,8 @@ void XMLHttpRequest::open(String* method, String* url, bool async,
             new ReferrerURL(executionContext()->documentURI());
     }
 
+    m_resourceRequest->setTimingInitiator(
+        String::createASCIIStringWithNoCopy("xmlhttprequest"));
     reqData->m_destination = RequestDestination::Empty;
     reqData->m_mode = RequestMode::CORS;
     reqData->m_useCorsPreflightFlag = m_upload->hasEventListeners();

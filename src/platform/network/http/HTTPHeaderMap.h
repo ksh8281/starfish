@@ -29,6 +29,7 @@ namespace Starfish {
     F(kCacheControl, "Cache-Control")                                 \
     F(kConnection, "Connection")                                      \
     F(kContentTransferEncoding, "Content-Transfer-Encoding")          \
+    F(kTimingAllowOrigin, "Timing-Allow-Origin")                      \
     F(kContentLanguage, "Content-Language")                           \
     F(kContentLength, "Content-Length")                               \
     F(kContentType, "Content-type")                                   \

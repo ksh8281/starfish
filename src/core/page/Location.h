@@ -47,12 +47,12 @@ public:
     String* search();
     String* hash();
 
-    enum class NavigationSource { Other, AnchorClick };
+    enum class NavigationSource { Other, AnchorClick, Reload };
 
     void assign(String* url);
     void assign(String* url, ReferrerURL* referrerURL,
                 NavigationSource source = NavigationSource::Other);
-    void replace(String* url);
+    void replace(Document* entryDocument, String* url);
     void reload(bool force = true);
 
     void setHref(String* newURL);
@@ -84,7 +84,7 @@ private:
     // true (and performs the fragment navigation) when `url` qualifies;
     // otherwise leaves the document untouched and returns false so the
     // caller falls through to a normal navigation.
-    bool tryFragmentNavigate(ResourceURL* url);
+    bool tryFragmentNavigate(ResourceURL* url, bool replaceEntry = false);
 };
 } // namespace Starfish
 

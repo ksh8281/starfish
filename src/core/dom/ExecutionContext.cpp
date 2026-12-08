@@ -18,6 +18,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 #include "Starfish.h"
 #include "core/modules/profiling/Profiling.h"
 #include "core/modules/threading/ThreadPool.h"
@@ -51,7 +52,8 @@ ExecutionContext::ExecutionContext(GlobalScope* globalScope,
     , m_documentOrWorkerGlobalScope(documentOrWorkerGlobalScope)
     , m_hasDocument(hasDocument)
     , m_scriptBindingInstance(instance)
-    , m_createdTick(longTickCount())
+    , m_createdTick(
+          coarsePerformanceMicroseconds(performanceClockMicroseconds()))
     , m_documentURI(uri)
     , m_referrer(nullptr)
     , m_baseURL(nullptr)

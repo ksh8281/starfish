@@ -30,7 +30,7 @@ class WebView;
 class HTMLIFrameElement;
 class HTMLFormElement;
 
-enum class HistoryManagerAction { Add, Replace, Intact };
+enum class HistoryManagerAction { Add, Replace, Intact, Reload };
 
 class HistoryManager : public gc {
     friend class HTMLFormElement;

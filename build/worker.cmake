@@ -200,6 +200,11 @@ FILE (GLOB STARFISH_WORKER_BINDING_SRC
     ${STARFISH_ROOT}/src/binding/URLSearchParamsCustomBinding.cpp
     ${STARFISH_ROOT}/src/binding/XMLHttpRequestCustomBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/RequestInitBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/PerformanceObserverInitBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/PerformanceMarkOptionsBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/PerformanceMeasureOptionsBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/DOMStringOrPerformanceMeasureOptionsBinding.cpp
+    ${STARFISH_BINDING_GENERATED_DIR}/DOMStringOrdoubleBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/QueuingStrategyInitBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/EventListenerOptionsBinding.cpp
     ${STARFISH_BINDING_GENERATED_DIR}/AddEventListenerOptionsBinding.cpp
@@ -284,6 +289,7 @@ SET(STARFISH_SERVICE_WORKER_INCLUDE_DIRS
 # LINK LIBRARIES
 #######################################################
 SET (STARFISH_WORKER_LINK_LIBRARIES
+    ${STARFISH_PSL_TARGET}
     ${STARFISH_LIBRARIES_HOST}
     ${STARFISH_THIRD_PARTY_LIBS_LIBRARIES}
     ${STARFISH_WORKER_LIBRARIES_THIRD_PARTY}

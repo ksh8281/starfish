@@ -473,6 +473,8 @@ void ComputedStyle::loadBackgroundImage(
         if (bImg && bImg->type().isURL()) {
             ResourceURL* u = new ResourceURL(
                 bImg->urlValue(), consumer->document()->baseURL()->baseURI());
+            if (!bImg->timingVisible())
+                u->suppressTiming();
 
             if (prevComputedStyleValueForReferenceLoadedResources &&
                 prevComputedStyleValueForReferenceLoadedResources
@@ -511,6 +513,8 @@ void ComputedStyle::loadBackgroundImage(
                 reqData->m_referrer =
                     new ReferrerURL(consumer->document()->documentURI());
                 reqData->m_destination = RequestDestination::Image;
+                reqData->m_timingInitiator =
+                    String::createASCIIStringWithNoCopy("css");
 #ifdef STARFISH_ENABLE_TEST
                 WebView* wv = consumer->webView();
                 bool enableRegressionTest =
@@ -541,6 +545,8 @@ void ComputedStyle::loadBorderImage(
     if (!border.image().url()->equals(String::emptyString)) {
         ResourceURL* u = new ResourceURL(
             border.image().url(), consumer->document()->baseURL()->baseURI());
+        if (!border.image().timingVisible())
+            u->suppressTiming();
 
         bool loaded = false;
 
@@ -573,6 +579,8 @@ void ComputedStyle::loadBorderImage(
             reqData->m_referrer =
                 new ReferrerURL(consumer->document()->documentURI());
             reqData->m_destination = RequestDestination::Image;
+            reqData->m_timingInitiator =
+                String::createASCIIStringWithNoCopy("css");
 #ifdef STARFISH_ENABLE_TEST
             WebView* wv = consumer->webView();
             bool enableRegressionTest =
@@ -600,6 +608,8 @@ void ComputedStyle::loadListStyleImage(
     if (listStyle.image()->length() > 0) {
         ResourceURL* u = new ResourceURL(
             listStyle.image(), consumer->document()->baseURL()->baseURI());
+        if (!listStyle.timingVisible())
+            u->suppressTiming();
         bool loaded = false;
         if (prevComputedStyleValueForReferenceLoadedResources) {
             const ListStyleData& prevListStyle =
@@ -628,6 +638,8 @@ void ComputedStyle::loadListStyleImage(
             reqData->m_referrer =
                 new ReferrerURL(consumer->document()->documentURI());
             reqData->m_destination = RequestDestination::Image;
+            reqData->m_timingInitiator =
+                String::createASCIIStringWithNoCopy("css");
 #ifdef STARFISH_ENABLE_TEST
             WebView* wv = consumer->webView();
             bool enableRegressionTest =
@@ -656,6 +668,8 @@ void ComputedStyle::loadMaskImage(
             ResourceURL* resourceURL =
                 new ResourceURL(imageValue->urlValue(),
                                 consumer->document()->baseURL()->baseURI());
+            if (!imageValue->timingVisible())
+                resourceURL->suppressTiming();
             ImageResource* imageResource = nullptr;
             if (prevComputedStyleValueForReferenceLoadedResources &&
                 prevComputedStyleValueForReferenceLoadedResources->mask() &&
@@ -692,6 +706,8 @@ void ComputedStyle::loadMaskImage(
                 requestData->m_referrer =
                     new ReferrerURL(consumer->document()->documentURI());
                 requestData->m_destination = RequestDestination::Image;
+                requestData->m_timingInitiator =
+                    String::createASCIIStringWithNoCopy("css");
                 requestData->m_syncLevel =
                     RequestSyncLevel::SyncIfAlreadyLoaded;
 

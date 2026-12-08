@@ -19,6 +19,8 @@
 
 #include "StarfishConfig.h"
 #include "PerformanceEntry.h"
+#include "core/page/WindowOrWorkerGlobalScope.h"
+#include "core/dom/StructuredSerializeOptions.h"
 
 namespace Starfish {
 
@@ -30,18 +32,6 @@ PerformanceEntry::PerformanceEntry(ExecutionContext* executionContext)
     , m_startTime(0.0)
     , m_duration(0.0)
 {
-}
-
-PerformanceEntry* PerformanceEntry::create(ExecutionContext* executionContext,
-                                           String* name, String* entryType,
-                                           double startTime, double duration)
-{
-    PerformanceEntry* entry = new PerformanceEntry(executionContext);
-    entry->m_name = name;
-    entry->m_entryType = entryType;
-    entry->m_startTime = startTime;
-    entry->m_duration = duration;
-    return entry;
 }
 
 ScriptBindingInstance* PerformanceEntry::scriptBindingInstance()
@@ -69,9 +59,35 @@ ScriptObject PerformanceEntry::toJSON()
     setScriptObjectProperty(
         instance, result,
         createScriptValue(String::createASCIIStringWithNoCopy("duration")),
-        createScriptValue(m_duration));
+        createScriptValue(duration()));
 
+    setScriptObjectProperty(
+        instance, result,
+        createScriptValue(String::createASCIIStringWithNoCopy("id")),
+        createScriptValue(static_cast<double>(id())));
+    setScriptObjectProperty(
+        instance, result,
+        createScriptValue(String::createASCIIStringWithNoCopy("navigationId")),
+        createScriptValue(static_cast<double>(navigationId())));
     return result;
 }
 
+void PerformanceUserTimingEntry::setClonedDetail(ExecutionContext* context,
+                                                 ScriptValue detail)
+{
+    if (detail != scriptNull() && detail != scriptUndefined()) {
+        m_detail = WindowOrWorkerGlobalScope::structuredClone(context, context,
+                                                              detail, {});
+    }
+}
+
+ScriptObject PerformanceUserTimingEntry::toJSON()
+{
+    auto* result = PerformanceEntry::toJSON();
+    setScriptObjectProperty(
+        scriptBindingInstance(), result,
+        createScriptValue(String::createASCIIStringWithNoCopy("detail")),
+        m_detail);
+    return result;
+}
 } // namespace Starfish

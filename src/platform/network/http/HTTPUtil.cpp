@@ -166,6 +166,8 @@ std::string HTTPUtil::tryToConvertToHeaderMapString(
         }
         break;
     case 19:
+        if (lower == "timing-allow-origin")
+            return HTTPHeaderMap::kTimingAllowOrigin;
         if (lower.compare("if-unmodified-since") == 0) {
             ret = HTTPHeaderMap::kIfUnmodifiedSince;
         } else if (lower.compare("proxy-authorization") == 0) {
@@ -186,6 +188,8 @@ std::string HTTPUtil::tryToConvertToHeaderMapString(
             ret = HTTPHeaderMap::kAccessControlRequestHeaders;
         } else if (lower.compare("access-control-request-method") == 0) {
             ret = HTTPHeaderMap::kAccessControlRequestMethod;
+        } else if (lower == "cross-origin-resource-policy") {
+            ret = lower;
         } else if (lower.compare("access-control-allow-origin") == 0) {
             ret = HTTPHeaderMap::kAccessControlAllowOrigin;
         } else if (lower.compare("access-control-allow-credentials") == 0) {

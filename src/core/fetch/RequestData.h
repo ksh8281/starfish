@@ -121,6 +121,7 @@ public:
     RequestCache m_cache;
     RequestRedirect m_redirect;
     RequestDestination m_destination;
+    Optional<String*> m_timingInitiator;
     RequestSyncLevel m_syncLevel;
 
     // https://fetch.spec.whatwg.org/#use-cors-preflight-flag

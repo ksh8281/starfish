@@ -18,6 +18,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
 #include "Starfish.h"
 #include <set>
 #include <string>
@@ -390,7 +391,7 @@ public:
             browsingContext->window()
                 ->performance()
                 ->timing()
-                ->m_responseStart = timestamp();
+                ->m_responseStart = performanceClockMicroseconds() / 1000;
         }
 
         auto documentCSP =
@@ -547,7 +548,7 @@ public:
     void finishLoading()
     {
         m_builder.m_document->window()->performance()->timing()->m_responseEnd =
-            timestamp();
+            performanceClockMicroseconds() / 1000;
 
         auto mimetype = MimeType::parseFromString(
             m_resource->resourceRequest()->responseMimeType());
@@ -591,6 +592,13 @@ public:
             m_builder.document()->setBaseURL(newURL);
             m_builder.document()->setWebOrigin(
                 WebOrigin::createDocumentOrigin(newURL));
+            if (m_builder.document()
+                    ->browsingContext()
+                    ->isTopLevelBrowsingContext()) {
+                m_builder.document()
+                    ->executionContext()
+                    ->setSecureContextFromCreationURL(newURL);
+            }
             m_builder.document()
                 ->window()
                 ->history()

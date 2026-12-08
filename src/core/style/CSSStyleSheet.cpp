@@ -247,10 +247,11 @@ static unsigned calcSpecificity(CSSSelectorList& selectorList)
             STARFISH_ASSERT(args.size() == 1);
             temp = total + selector->specificityForOneSelector() +
                    calcSpecificity(*args[0]);
-        } else if (pseudoType == CSSSelector::PseudoType::PseudoNot ||
+        } else if (pseudoType == CSSSelector::PseudoType::PseudoHas ||
+                   pseudoType == CSSSelector::PseudoType::PseudoNot ||
                    pseudoType == CSSSelector::PseudoType::PseudoIs) {
-            // :not()/:is() contribute the specificity of their single most
-            // specific branch (Selectors-4 specificity of a pseudo-class).
+            // :has()/:not()/:is() contribute the specificity of their single
+            // most specific branch (Selectors-4 specificity of a pseudo-class).
             unsigned best = 0;
             GCVector<CSSSelectorList*>& args =
                 selector->asCSSPseudoSelector()->selectorArguments();
@@ -354,6 +355,8 @@ void CSSStyleSheet::collectRulesFromImportedSheet(
                 ResourceURL* url = new ResourceURL(
                     rules[i]->href(),
                     rules[i]->parentStyleSheet()->url()->urlString());
+                if (!rules[i]->styleSheet()->originClean())
+                    url->suppressTiming();
                 collectStyleRules(rules[i]->styleSheet()->childRules(),
                                   webFonts, url, viewportDependentResult,
                                   deviceDependentResult);
@@ -370,6 +373,11 @@ void CSSStyleSheet::collectStyleRules(
 {
     if (disabled()) {
         return;
+    }
+    // Resource Timing excludes subresources initiated by opaque stylesheets.
+    if (!originClean() && url->timingVisible()) {
+        url = new ResourceURL(*url);
+        url->suppressTiming();
     }
     auto iter = rules.begin();
     while (iter != rules.end()) {

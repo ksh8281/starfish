@@ -20,6 +20,9 @@
 #include <SkMatrix.h>
 
 #include "StarfishConfig.h"
+#include "core/extra/PreviousDocumentTiming.h"
+#include "core/extra/PerformanceNavigationTiming.h"
+#include "core/extra/PerformanceClock.h"
 #include "Starfish.h"
 
 #include "BrowsingContext.h"
@@ -170,7 +173,8 @@ ScriptBindingInstance* BrowsingContext::scriptBindingInstance()
 
 void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
                            ReferrerURL* referrerURL,
-                           Optional<String*> srcdocSource)
+                           Optional<String*> srcdocSource,
+                           Optional<const PreviousDocumentTiming*> previous)
 {
     initFlags();
 
@@ -195,6 +199,14 @@ void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
         }
         m_window->document()->executionContext()->initContentSecurityPolicy(
             m_sourceElement->document()->contentSecurityPolicy());
+    }
+
+    if (previous) {
+        auto* document = m_window->document();
+        document->executionContext()->setNavigationStart(
+            previous->navigationStart);
+        m_window->performance()->navigationEntry()->setPreviousDocument(
+            *previous.value());
     }
 
     if (srcdocSource) {
@@ -243,8 +255,15 @@ void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
             String::createASCIIStringWithNoCopy(spatialNavagationJS));
     }
 
+    if (type == HistoryManagerAction::Reload)
+        m_window->performance()->setNavigationType(
+            String::createASCIIStringWithNoCopy("reload"));
+    if (type == HistoryManagerAction::Intact)
+        m_window->performance()->setNavigationType(
+            String::createASCIIStringWithNoCopy("back_forward"));
     m_window->document()->init(referrerURL, srcdocSource);
-    m_window->performance()->timing()->m_requestStart = timestamp();
+    m_window->performance()->timing()->m_requestStart =
+        performanceClockMicroseconds() / 1000;
 
     // STARFISH_LOG_INFO("BrowsingContext::open %s",
     // url->urlString()->toUTF8String().data());
@@ -685,7 +704,7 @@ void BrowsingContext::onIdle()
     iterateChildContext([](BrowsingContext* ctx) { ctx->onIdle(); });
 }
 
-void BrowsingContext::dispose()
+void BrowsingContext::dispose(Optional<PreviousDocumentTiming*> outgoing)
 {
     m_disposed = true;
 #ifdef STARFISH_ENABLE_MULTIMEDIA
@@ -737,7 +756,7 @@ void BrowsingContext::dispose()
     webView()->timer()->clear(m_window);
 
     if (m_window) {
-        m_window->dispose();
+        m_window->dispose(outgoing);
     }
 
     if (isTopLevelBrowsingContext()) {

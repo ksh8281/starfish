@@ -153,6 +153,8 @@ ScriptLoadResult WorkerScriptController::loadJavaScriptInternal(
     requestData->m_syncLevel = RequestSyncLevel::AlwaysSync;
 
     ResourceRequest* resourceRequest = new ResourceRequest(executionContext());
+    resourceRequest->setTimingInitiator(
+        String::createASCIIStringWithNoCopy("script"));
     ClientType* client = new ClientType(controller);
     resourceRequest->addResourceRequestClient(client);
     resourceRequest->open(requestData, new HeadersData());
@@ -195,6 +197,8 @@ Optional<ScriptModule> WorkerScriptController::fetchModuleTree(
     requestData->m_syncLevel = RequestSyncLevel::AlwaysSync;
 
     ResourceRequest* resourceRequest = new ResourceRequest(executionContext());
+    resourceRequest->setTimingInitiator(
+        String::createASCIIStringWithNoCopy("script"));
     WorkerScriptTextFetchClient* client = new WorkerScriptTextFetchClient();
     resourceRequest->addResourceRequestClient(client);
     resourceRequest->open(requestData, new HeadersData());

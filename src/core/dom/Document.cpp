@@ -20,6 +20,8 @@
 #include <SkMatrix.h>
 
 #include "StarfishConfig.h"
+#include "core/extra/PreviousDocumentTiming.h"
+#include "core/extra/PerformanceClock.h"
 #include "Starfish.h"
 
 #include "browser/history/HistoryManager.h"
@@ -765,7 +767,7 @@ void Document::notifyDomContentLoaded()
 
         if (window()->document() == this) {
             window()->performance()->timing()->m_domContentLoadedEventStart =
-                timestamp();
+                performanceClockMicroseconds() / 1000;
 
             EventTarget::dispatchEventByUA(e);
 
@@ -785,7 +787,7 @@ void Document::notifyDomContentLoaded()
 #endif
 
             window()->performance()->timing()->m_domContentLoadedEventEnd =
-                timestamp();
+                performanceClockMicroseconds() / 1000;
             STARFISH_LOG_INFO("Document::notifyDomContentLoaded");
 #ifdef STARFISH_ENABLE_NETWORK_PROFILING
             if (browsingContext()->isTopLevelBrowsingContext()) {
@@ -846,7 +848,7 @@ void Document::notifyDomContentLoaded()
     executeModule(this, moduleScripts, startSize, false);
 }
 
-void Document::dispose()
+void Document::dispose(Optional<PreviousDocumentTiming*> outgoing)
 {
     if (!m_onLoadFired) {
         m_resourceLoader->decreasePendingResourceCountWhileDocumentOpening();
@@ -857,7 +859,15 @@ void Document::dispose()
         String* eventType =
             window()->starfish()->staticStrings()->m_unload.localName();
         Event* e = new Event(executionContext(), eventType);
+        if (outgoing) {
+            outgoing->origin = webOrigin();
+            outgoing->unloadStart =
+                coarsePerformanceMicroseconds(performanceClockMicroseconds());
+        }
         EventTarget::dispatchEventByUA(body, e);
+        if (outgoing)
+            outgoing->unloadEnd =
+                coarsePerformanceMicroseconds(performanceClockMicroseconds());
     }
 
     m_moduleScripts.clear();
@@ -1520,6 +1530,14 @@ void Document::setReadyState(DocumentReadyState newState)
 {
     DocumentReadyState old = m_readyState;
     m_readyState = newState;
+    if (old != newState && doesParticipateInRendering()) {
+        if (newState == DocumentReadyStateInteractive)
+            window()->performance()->timing()->m_domInteractive =
+                performanceClockMicroseconds() / 1000;
+        if (newState == DocumentReadyStateComplete)
+            window()->performance()->timing()->m_domComplete =
+                performanceClockMicroseconds() / 1000;
+    }
     if (old != newState) {
         String* eventType =
             starfish()->staticStrings()->m_readystatechange.localName();

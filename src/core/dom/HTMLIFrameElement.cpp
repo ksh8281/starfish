@@ -18,6 +18,7 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PreviousDocumentTiming.h"
 #include "Starfish.h"
 #include "core/dom/Document.h"
 #include "core/dom/ExecutionContext.h"
@@ -224,7 +225,9 @@ void HTMLIFrameElement::loadSrc()
                                            document()->baseURL()->urlString(),
                                            document()->characterSet());
         navigate(url, HistoryManagerAction::Replace,
-                 new ReferrerURL(document()->documentURI(), policy));
+                 new ReferrerURL(document()->documentURI(), policy),
+                 CustomHTMLIFrameElementType::NotCustomHTMLIFrameElement, {},
+                 true);
         // Only the container's document can set src, so it initiated this
         // javascript: navigation and the script runs with its origin.
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#evaluate-a-javascript:-url
@@ -239,7 +242,7 @@ void HTMLIFrameElement::loadSrc()
     }
 }
 
-void HTMLIFrameElement::unloadSrc()
+void HTMLIFrameElement::unloadSrc(Optional<PreviousDocumentTiming*> outgoing)
 {
     if (m_browsingContext) {
         if (document()->doesParticipateInRendering() &&
@@ -248,7 +251,7 @@ void HTMLIFrameElement::unloadSrc()
             // result
             webView()->setNeedsEstablishesStackingContext();
         }
-        m_browsingContext->dispose();
+        m_browsingContext->dispose(outgoing);
         m_browsingContext = nullptr;
     }
 }
@@ -312,8 +315,11 @@ void HTMLIFrameElement::setReferrerPolicy(String* policy)
 void HTMLIFrameElement::navigate(ResourceURL* url, HistoryManagerAction type,
                                  ReferrerURL* referrerURL,
                                  CustomHTMLIFrameElementType elementType,
-                                 Optional<String*> srcdocSource)
+                                 Optional<String*> srcdocSource,
+                                 bool reportResourceTiming,
+                                 Optional<uint64_t> navigationStart)
 {
+    PreviousDocumentTiming previous(navigationStart);
     // Check the initiator before creating a document with the target's
     // origin; otherwise a file: target would authorize its own load.
     if (url->isFileURL() &&
@@ -333,7 +339,7 @@ void HTMLIFrameElement::navigate(ResourceURL* url, HistoryManagerAction type,
         if (m_browsingContext) {
             name = m_browsingContext->name();
         }
-        unloadSrc();
+        unloadSrc(&previous);
         unmarkContentDocumentDisabled();
 
         CSPDirectives directiveType;
@@ -371,7 +377,9 @@ void HTMLIFrameElement::navigate(ResourceURL* url, HistoryManagerAction type,
         m_browsingContext->m_isSVGImage =
             elementType == CustomHTMLIFrameElementType::SVG;
         m_browsingContext->setName(name);
-        m_browsingContext->open(url, type, referrerURL, srcdocSource);
+        m_reportsResourceTiming = reportResourceTiming;
+        m_browsingContext->open(url, type, referrerURL, srcdocSource,
+                                &previous);
 
         if (!m_contentWindowProxy) {
             m_contentWindowProxy = m_browsingContext->window()->window();

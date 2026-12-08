@@ -1,0 +1,11 @@
+// https://w3c.github.io/user-timing/#the-performancemark-interface
+dictionary PerformanceMarkOptions {
+    any detail;
+    DOMHighResTimeStamp startTime;
+};
+
+[Exposed=(Window,Worker), ConstructorCallWith=ExecutionContext, RaisesException=Constructor,
+ Constructor(DOMString markName, optional PerformanceMarkOptions markOptions /* = {} */)]
+interface PerformanceMark : PerformanceEntry {
+    readonly attribute any detail;
+};

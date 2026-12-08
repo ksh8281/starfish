@@ -18,6 +18,8 @@
  */
 
 #include "StarfishConfig.h"
+#include "core/extra/PerformanceClock.h"
+#include "platform/network/http/ResourceTimingInfo.h"
 #include "Starfish.h"
 #include "HTTPHeaderMap.h"
 #include "HTTPRequest.h"
@@ -209,7 +211,7 @@ void HTTPTransaction::postprocess()
     m_curl = nullptr;
 }
 
-void HTTPTransaction::start()
+void HTTPTransaction::start(ResourceTimingInfo& timing)
 {
     bool includeCredentials = m_httpRequest->includeCredentials();
 
@@ -295,8 +297,47 @@ void HTTPTransaction::start()
     }
     m_httpRequest->setRequestTime(timestamp() / 1000);
 
+    timing.networkStart =
+        coarsePerformanceMicroseconds(performanceClockMicroseconds()) / 1000.0;
     startRequest();
-
+    // Read the completed transfer before postprocess returns the easy handle
+    // to the pool. curl reports these phase offsets in seconds.
+    auto millis = [this](CURLINFO key) {
+        double seconds = 0;
+        curl_easy_getinfo(m_curl, key, &seconds);
+        return coarsePerformanceMicroseconds(
+                   static_cast<uint64_t>(std::max(0.0, seconds) * 1000000.0)) /
+               1000.0;
+    };
+    timing.dnsEnd = millis(CURLINFO_NAMELOOKUP_TIME);
+    timing.tcpEnd = millis(CURLINFO_CONNECT_TIME);
+    timing.tlsEnd = millis(CURLINFO_APPCONNECT_TIME);
+    timing.sendStart = millis(CURLINFO_PRETRANSFER_TIME);
+    timing.headersStart = millis(CURLINFO_STARTTRANSFER_TIME);
+    timing.redirectsEnd = millis(CURLINFO_REDIRECT_TIME);
+    double downloaded = 0;
+    curl_easy_getinfo(m_curl, CURLINFO_SIZE_DOWNLOAD, &downloaded);
+    timing.encodedBytes = static_cast<uint64_t>(std::max(0.0, downloaded));
+#if LIBCURL_VERSION_NUM >= 0x073200
+    long protocol = 0;
+    curl_easy_getinfo(m_curl, CURLINFO_HTTP_VERSION, &protocol);
+    switch (protocol) {
+    case CURL_HTTP_VERSION_1_0:
+        timing.protocol = ResourceTimingInfo::Protocol::HTTP10;
+        break;
+    case CURL_HTTP_VERSION_1_1:
+        timing.protocol = ResourceTimingInfo::Protocol::HTTP11;
+        break;
+    case CURL_HTTP_VERSION_2_0:
+        timing.protocol = ResourceTimingInfo::Protocol::HTTP2;
+        break;
+#if LIBCURL_VERSION_NUM >= 0x074200
+    case CURL_HTTP_VERSION_3:
+        timing.protocol = ResourceTimingInfo::Protocol::HTTP3;
+        break;
+#endif
+    }
+#endif
     if (m_ignoreSSLVerify) {
         if (m_res == CURLE_RECV_ERROR) {
             // when gives CURLOPT_SSL_VERIFYHOST to curl,

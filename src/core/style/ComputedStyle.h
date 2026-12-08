@@ -3193,9 +3193,10 @@ public:
             value);
     }
 
-    void setBorderImageSource(String* url)
+    void setBorderImageSource(String* url, bool timingVisible = true)
     {
-        m_rareComputedStyleData.ensureBorder()->image().setUrl(url);
+        m_rareComputedStyleData.ensureBorder()->image().setUrl(url,
+                                                               timingVisible);
     }
 
     void setBorderImageSource(CSSGradientValue* gradient)
@@ -5386,9 +5387,9 @@ public:
         return listStyleData().image();
     }
 
-    void setListStyleImage(String* v)
+    void setListStyleImage(String* v, bool timingVisible = true)
     {
-        ensureInheritedRareData()->m_listStyleData.setImage(v);
+        ensureInheritedRareData()->m_listStyleData.setImage(v, timingVisible);
     }
 
     void setListStyleImage(ImageResource* v)

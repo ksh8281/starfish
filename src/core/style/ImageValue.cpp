@@ -38,6 +38,7 @@ GradientData* ImageValue::gradientValue() const
 void ImageValue::applyOriginToURL(const ResourceURL* origin)
 {
     STARFISH_ASSERT(m_valueType.isURL());
+    m_timingVisible = m_timingVisible && origin->timingVisible();
     m_valueData.m_url = ResourceURL::mergeDocumentURIWithURIString(
         origin->baseURI(), m_valueData.m_url);
 }
@@ -55,7 +56,8 @@ bool ImageValue::operator==(const ImageValue& other) const
 
     switch (m_valueType.m_type) {
     case ImageValueType::ValueType::URL:
-        return m_valueData.m_url->equals(other.m_valueData.m_url);
+        return m_timingVisible == other.m_timingVisible &&
+               m_valueData.m_url->equals(other.m_valueData.m_url);
         break;
     case ImageValueType::ValueType::Gradient:
         return m_valueData.m_gradient->equals(other.m_valueData.m_gradient);

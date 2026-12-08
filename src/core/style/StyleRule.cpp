@@ -382,6 +382,8 @@ void StyleRuleImport::requestStyleSheet()
     unloadStyleSheetIfExists();
     ResourceURL* absURL =
         new ResourceURL(m_strHref, m_parentStyleSheet->url()->urlString());
+    if (!m_parentStyleSheet->originClean())
+        absURL->suppressTiming();
 
     if (!document()->contentSecurityPolicy()->allowSource(
             CSPDirectives::StyleSrc, absURL)) {
@@ -409,6 +411,7 @@ void StyleRuleImport::requestStyleSheet()
     reqData->m_url = absURL;
     reqData->m_referrer = new ReferrerURL(document()->documentURI());
     reqData->m_destination = RequestDestination::Style;
+    reqData->m_timingInitiator = String::createASCIIStringWithNoCopy("css");
     reqData->m_syncLevel = RequestSyncLevel::NeverSync;
 
     m_styleSheetTextResource->request(reqData, true);

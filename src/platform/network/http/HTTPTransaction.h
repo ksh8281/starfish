@@ -25,6 +25,7 @@
 namespace Starfish {
 
 class HTTPRequest;
+struct ResourceTimingInfo;
 class HTTPResponse;
 struct CurlMultiRequestData;
 
@@ -62,7 +63,7 @@ public:
     ~HTTPTransaction();
 
     // Transaction interface
-    void start();
+    void start(ResourceTimingInfo& timing);
     void startPreFlightRequest();
 
     void abort()

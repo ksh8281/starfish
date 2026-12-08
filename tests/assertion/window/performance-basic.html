@@ -1,4 +1,7 @@
 <script>
+if (typeof testAssert !== "function") {
+    globalThis.testAssert = console.assert.bind(console);
+}
 // Test: performance.mark() creates marks correctly
 performance.mark("test-mark-1");
 const markEntries = performance.getEntriesByName("test-mark-1", "mark");
@@ -37,6 +40,20 @@ testAssert(jsonEntry.entryType === "mark", "toJSON() should include entryType pr
 testAssert(typeof jsonEntry.startTime === "number", "toJSON() should include startTime as number");
 testAssert(typeof jsonEntry.duration === "number", "toJSON() should include duration as number");
 
+// https://w3c.github.io/performance-timeline/#dom-performanceobserver-observe
+const observer = new PerformanceObserver(() => {});
+for (const buffered of [false, true]) {
+    let error;
+    try {
+        observer.observe({entryTypes: ["mark"], buffered});
+    } catch (caught) {
+        error = caught;
+    }
+    console.assert(error instanceof TypeError,
+        "entryTypes excludes buffered even when its value is false");
+}
+observer.disconnect();
+
 console.log("\n--- All tests completed ---");
-testEnd();
+if (typeof testEnd === "function") testEnd();
 </script>

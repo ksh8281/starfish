@@ -70,9 +70,15 @@ public:
         return m_imageResource;
     }
 
-    void setImage(String* v)
+    bool timingVisible() const
+    {
+        return m_timingVisible;
+    }
+
+    void setImage(String* v, bool timingVisible = true)
     {
         m_image = v;
+        m_timingVisible = timingVisible;
     }
 
     void setImageResource(ImageResource* v)
@@ -87,6 +93,7 @@ public:
 
 private:
     ListStylePositionValue m_position;
+    bool m_timingVisible{ true };
     const CounterStyle* m_counterStyle;
     String* m_image;
     ImageResource* m_imageResource;
@@ -94,7 +101,8 @@ private:
 
 bool operator==(const ListStyleData& a, const ListStyleData& b)
 {
-    if (!a.m_image->equals(b.m_image)) {
+    if (a.m_timingVisible != b.m_timingVisible ||
+        !a.m_image->equals(b.m_image)) {
         return false;
     }
     if (a.m_position != b.m_position) {

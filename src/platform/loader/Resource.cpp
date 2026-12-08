@@ -91,6 +91,32 @@ void Resource::request(RequestData* requestData, bool allowCache)
         // cache miss
         m_resourceRequest =
             new ResourceRequest(loader()->document()->executionContext());
+        String* initiator = String::createASCIIStringWithNoCopy("other");
+        if (isImageResource())
+            initiator = String::createASCIIStringWithNoCopy("img");
+        else if (isFontResource())
+            initiator = String::createASCIIStringWithNoCopy("css");
+        else
+            switch (requestData->m_destination) {
+            case RequestDestination::Document:
+                initiator = String::createASCIIStringWithNoCopy("navigation");
+                break;
+            case RequestDestination::Script:
+                initiator = String::createASCIIStringWithNoCopy("script");
+                break;
+            case RequestDestination::Style:
+                initiator = String::createASCIIStringWithNoCopy("link");
+                break;
+            case RequestDestination::Track:
+                initiator = String::createASCIIStringWithNoCopy("track");
+                break;
+            default:
+                break;
+            }
+        if (requestData->m_url->timingVisible() &&
+            !requestData->m_method->equals("HEAD"))
+            m_resourceRequest->setTimingInitiator(
+                requestData->m_timingInitiator.valueOr(initiator));
         m_resourceRequest->open(requestData, new HeadersData());
         String* entityBody = String::emptyString;
 

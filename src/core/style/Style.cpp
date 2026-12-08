@@ -4963,7 +4963,9 @@ void StyleResolver::applyProperty(Element* element,
                 auto vKind = item.valueKind();
                 if (vKind == CSSStyleValuePair::ValueKind::UrlValueKind) {
                     style->setBackgroundImage(
-                        new ImageValue(item.urlValue(origin)), i);
+                        new ImageValue(item.urlValue(origin),
+                                       origin->timingVisible()),
+                        i);
                 } else if (vKind ==
                            CSSStyleValuePair::ValueKind::GradientValueKind) {
                     style->setBackgroundImage(
@@ -5296,7 +5298,8 @@ void StyleResolver::applyProperty(Element* element,
                 auto vKind = item.valueKind();
                 ImageValue* imageValue = nullptr;
                 if (vKind == CSSStyleValuePair::ValueKind::UrlValueKind) {
-                    imageValue = new ImageValue(item.urlValue(origin));
+                    imageValue = new ImageValue(item.urlValue(origin),
+                                                origin->timingVisible());
                     style->setMaskImage(imageValue, i);
                 } else if (vKind ==
                            CSSStyleValuePair::ValueKind::GradientValueKind) {
@@ -5862,7 +5865,8 @@ void StyleResolver::applyProperty(Element* element,
         if (newCssValue.valueKind() == CSSStyleValuePair::ValueKind::Inherit) {
             MARK_SOME_NONE_INHERIT_MEMBER_EXPLICITLY_INHERITED();
             BorderData pBorder = parentStyle->border();
-            style->setBorderImageSource(pBorder.image().url());
+            style->setBorderImageSource(pBorder.image().url(),
+                                        pBorder.image().timingVisible());
         } else if ((newCssValue.valueKind() ==
                     CSSStyleValuePair::ValueKind::Initial) ||
                    (newCssValue.valueKind() ==
@@ -5877,7 +5881,8 @@ void StyleResolver::applyProperty(Element* element,
         } else {
             STARFISH_ASSERT(CSSStyleValuePair::ValueKind::UrlValueKind ==
                             newCssValue.valueKind());
-            style->setBorderImageSource(newCssValue.urlValue(origin));
+            style->setBorderImageSource(newCssValue.urlValue(origin),
+                                        origin->timingVisible());
         }
         break;
     case CSSStyleValuePair::KeyKind::BorderImageRepeat:
@@ -8251,14 +8256,17 @@ void StyleResolver::applyProperty(Element* element,
     case CSSStyleValuePair::KeyKind::ListStyleImage:
         if (newCssValue.valueKind() == CSSStyleValuePair::ValueKind::Inherit ||
             newCssValue.valueKind() == CSSStyleValuePair::ValueKind::Unset) {
-            style->setListStyleImage(parentStyle->listStyleData().image());
+            style->setListStyleImage(
+                parentStyle->listStyleData().image(),
+                parentStyle->listStyleData().timingVisible());
         } else if ((newCssValue.valueKind() ==
                     CSSStyleValuePair::ValueKind::Initial) ||
                    (newCssValue.valueKind() ==
                     CSSStyleValuePair::ValueKind::None)) {
             style->setListStyleImage(String::emptyString);
         } else {
-            style->setListStyleImage(newCssValue.urlValue(origin));
+            style->setListStyleImage(newCssValue.urlValue(origin),
+                                     origin->timingVisible());
         }
         break;
     case CSSStyleValuePair::KeyKind::ListStylePosition:
@@ -11931,19 +11939,21 @@ Optional<WebFont> StyleResolver::resolveWebFont(CSSStyleDeclaration* decl,
     if (src->data().size() == 1) {
         const auto& source = src->data().front();
         if (std::get<1>(source) == FontFaceSrcData::Local) {
-            return WebFont(isFontStyleSpecified, isFontWeightSpecified,
+            return WebFont(this, isFontStyleSpecified, isFontWeightSpecified,
                            fontFamily, style, weight, std::get<0>(source),
                            unicodeRanges);
         }
         if (std::get<2>(source) != FontFaceSrcData::Unknown) {
             resolved = new ResourceURL(std::get<0>(source), base->urlString());
+            if (!base->timingVisible())
+                resolved->suppressTiming();
             list = nullptr;
         }
     }
 
     for (auto* cached : document()->m_loadedWebFontList) {
         if (cached->matchesSource(resolved, list, fontFamily, style, weight)) {
-            return WebFont(isFontStyleSpecified, isFontWeightSpecified,
+            return WebFont(this, isFontStyleSpecified, isFontWeightSpecified,
                            fontFamily, style, weight, cached, unicodeRanges);
         }
     }
@@ -11956,8 +11966,8 @@ Optional<WebFont> StyleResolver::resolveWebFont(CSSStyleDeclaration* decl,
     if (auto fonts = document()->fontsIfCreated()) {
         fonts.value()->didChangeFontLoadingState();
     }
-    return WebFont(isFontStyleSpecified, isFontWeightSpecified, fontFamily,
-                   style, weight, res, unicodeRanges);
+    return WebFont(this, isFontStyleSpecified, isFontWeightSpecified,
+                   fontFamily, style, weight, res, unicodeRanges);
 #else
     return NullOption;
 #endif
@@ -11965,19 +11975,35 @@ Optional<WebFont> StyleResolver::resolveWebFont(CSSStyleDeclaration* decl,
 
 void StyleResolver::recalcWebFonts()
 {
+    auto& fonts = document()->m_webFontList;
+    GCVector<WebFont> active;
     for (const auto& rule : m_webFonts) {
-        auto resolvedFont = resolveWebFont(rule.first, rule.second);
-        if (!resolvedFont) {
-            continue;
+        auto resolved = resolveWebFont(rule.first, rule.second);
+        if (resolved && std::find(active.begin(), active.end(),
+                                  resolved.value()) == active.end()) {
+            active.push_back(resolved.value());
         }
-        auto& webFont = resolvedFont.value();
-        auto& fonts = document()->m_webFontList;
-        if (std::find(fonts.begin(), fonts.end(), webFont) == fonts.end()) {
-            fonts.push_back(webFont);
-        }
-        if (!webFont.fromLocal() && webView()->needsDownloadWebFontsEarly()) {
-            webFont.fontResource()->requestIfNeeded();
-        }
+    }
+    // CSS-connected faces follow the stylesheet's current rule order. An
+    // old family match can otherwise keep a replacement URL from loading.
+    auto first =
+        std::find_if(fonts.begin(), fonts.end(), [this](const WebFont& face) {
+            return face.belongsTo(this);
+        });
+    auto last = first;
+    while (last != fonts.end() && last->belongsTo(this))
+        ++last;
+    if (static_cast<size_t>(last - first) == active.size() &&
+        std::equal(first, last, active.begin()))
+        return;
+    for (auto it = first; it != last; ++it)
+        document()->fontSelector()->clearCache(it->familyName());
+    auto position = fonts.erase(first, last);
+    fonts.insert(position, active.begin(), active.end());
+    for (auto& face : active) {
+        document()->fontSelector()->clearCache(face.familyName());
+        if (!face.fromLocal() && webView()->needsDownloadWebFontsEarly())
+            face.fontResource()->requestIfNeeded();
     }
 }
 

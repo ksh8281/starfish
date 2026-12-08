@@ -116,7 +116,19 @@ ENDIF()
 #######################################################
 # LINK LIBRARIES
 #######################################################
+# CORP same-site comparisons need the target platform's public suffix list.
+# Keep the dependency local to the network implementation and worker hosts.
+PKG_CHECK_MODULES (STARFISH_PSL QUIET IMPORTED_TARGET "libpsl>=0.20.0")
+IF (TARGET PkgConfig::STARFISH_PSL)
+    SET (STARFISH_PSL_TARGET PkgConfig::STARFISH_PSL)
+    SET_PROPERTY (SOURCE src/core/modules/resource_request/NetworkURLResourceRequestJobDelegate.cpp
+        APPEND PROPERTY COMPILE_DEFINITIONS STARFISH_HAVE_LIBPSL)
+    SET_PROPERTY (SOURCE src/core/modules/resource_request/NetworkURLResourceRequestJobDelegate.cpp
+        APPEND PROPERTY INCLUDE_DIRECTORIES "${STARFISH_PSL_INCLUDE_DIRS}")
+ENDIF ()
+
 SET (STARFISH_LINK_LIBRARIES
+    ${STARFISH_PSL_TARGET}
     ${STARFISH_LIBRARIES_THIRD_PARTY}
     ${STARFISH_LIBRARIES_DEFAULT}
     ${STARFISH_LIBRARIES_COMPILER}
