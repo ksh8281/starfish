@@ -35,6 +35,7 @@
 #include "core/dom/Element.h"
 #include "core/dom/HTMLCollection.h"
 #include "core/dom/HTMLElement.h"
+#include "core/dom/HTMLSlotElement.h"
 #include "core/dom/HTMLHtmlElement.h"
 #include "core/dom/HTMLTemplateElement.h"
 #include "core/dom/MutationObserver.h"
@@ -1032,6 +1033,7 @@ void Node::setState(NodeState state, bool enable)
     }
 
     if (m_state != newState) {
+        document()->styleResolver().invalidateRelationalStyle(this);
         int oldState = m_state;
         m_state = newState;
 
@@ -2501,6 +2503,7 @@ void Node::setNeedsStyleRecalc(StyleChangeReason reason, bool scheduleRendering)
         return;
     }
 
+    document()->styleResolver().invalidateRelationalStyle(this);
     m_needsStyleRecalcOnlyForAnimation = false;
 
     if (reason <= StyleChangeReason::AttributeChange || isShadowRoot()) {
@@ -2541,6 +2544,30 @@ void Node::setNeedsStyleRecalc(StyleChangeReason reason, bool scheduleRendering)
         window()
             ->browsingContext()
             ->setNeedsStyleRecalcWithoutSchedulingRendering();
+    }
+}
+
+// HTML auto directionality depends on contained text or a control's live
+// value. A slottable can also supply the first strong character of its slot.
+void Node::invalidateAutoDirectionality()
+{
+    if (!isInDocumentScope()) {
+        return;
+    }
+    if (isHTMLElement()) {
+        auto* html = asHTMLElement();
+        bool bdi = html->name().equalsLocalName(staticStrings()->m_bdiTagName);
+        if (m_hasDirAttribute || bdi) {
+            String* dir = html->dir();
+            if (dir->equals("auto") || (bdi && dir->isEmpty())) {
+                setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
+            }
+        }
+    }
+    if (isSlotted()) {
+        if (auto slot = assignedSlotInternal()) {
+            slot->invalidateAutoDirectionality();
+        }
     }
 }
 
@@ -2677,6 +2704,13 @@ void Node::didComputedStyleChanged(ComputedStyle* oldStyle,
 void Node::didNodeInserted(Node* parent, Node* newChild)
 {
     if (parent == this) {
+        document()->styleResolver().invalidateRelationalStyle(this);
+    }
+    if (newChild->isText() || newChild->firstChild() ||
+        newChild->isHTMLSlotElement()) {
+        invalidateAutoDirectionality();
+    }
+    if (parent == this) {
         // HTML insertion steps apply in disconnected trees as well.
         Traverse::traverse(newChild, [](Node* node) {
             if (node->isHTMLDetailsElement()) {
@@ -2697,6 +2731,13 @@ void Node::didNodeInserted(Node* parent, Node* newChild)
 
 void Node::didNodeRemoved(Node* parent, Node* oldChild)
 {
+    if (parent == this) {
+        document()->styleResolver().invalidateRelationalStyle(this);
+    }
+    if (oldChild->isText() || oldChild->firstChild() ||
+        oldChild->isHTMLSlotElement()) {
+        invalidateAutoDirectionality();
+    }
     if (hasRareMembers()) {
         m_rareNodeMembers->invalidateActiveActiveNodeListCacheIfNeeded();
     }

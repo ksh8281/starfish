@@ -588,6 +588,7 @@ public:
     void setNeedsStyleRecalc(
         StyleChangeReason reason = StyleChangeReason::JustNeedsRecalcSelf,
         bool scheduleRendering = true);
+    void invalidateAutoDirectionality();
     void setSiblingsNeedsStyleRecalcIfNeeded(StyleChangeReason reason);
     void setChildrenNeedsStyleRecalcIfNeeded(StyleChangeReason reason);
 

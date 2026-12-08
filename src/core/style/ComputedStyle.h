@@ -5713,7 +5713,7 @@ protected:
     bool m_justifySelfSpecifiedByUser : 1;
     AlignItemValue m_justifySelf : 3;
     PseudoElementType m_pseudoId : 4;
-    StyleResolver::StyleDamageSource m_styleDamageSource : 6;
+    StyleResolver::StyleDamageSource m_styleDamageSource : 7;
     int m_styleDamageSourceNodeStateMap : 5;
     int m_styleDamageSourceNodeStateDOMTreeMap : 5;
     bool m_zIndexSpecifiedByUser : 1;

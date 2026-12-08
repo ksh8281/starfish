@@ -3795,6 +3795,7 @@ public:
         StyleDamageFromElementState = 1 << 3,
         StyleDamageFromDOMTree = 1 << 4,
         StyleDamageFromElementStateDOMTree = 1 << 5,
+        StyleDamageFromRelational = 1 << 6,
         StyleDamageFromAll =
             StyleDamageFromID | StyleDamageFromClass |
             StyleDamageFromAttribute | StyleDamageFromElementState |
@@ -3887,6 +3888,7 @@ public:
         return m_usesFirstLineRule;
     }
 
+    void invalidateRelationalStyle(Node* changed);
     void resolveDOMStyle(Document* document, bool force = false);
 
 #ifdef STARFISH_ENABLE_TEST
@@ -4017,12 +4019,17 @@ protected:
                           ResourceURL* origin, ComputedStyle*& style,
                           ComputedStyle* parentStyle, bool isImportant = false);
 
+    bool matchesRelativeSelector(Node* anchor, const CSSSelectorList& branch,
+                                 unsigned end, MatchResult& result,
+                                 bool isQueryingSelector);
+    bool matchesHas(Element* anchor, CSSPseudoSelector* selector,
+                    MatchResult& result, bool isQueryingSelector);
     Match matchForRelation(
         Element* element, AtomicString elementName, AtomicString elementId,
         const GCAtomicTightVector<AtomicString>& elementClasses,
         const CSSSelectorList& selectorList,
         CSSSelectorListItem::RelationType relation, unsigned idx,
-        MatchResult& result);
+        MatchResult& result, bool isQueryingSelector);
 
     ALWAYS_INLINE bool checkOne(
         Element* element, AtomicString elementName, AtomicString elementId,
@@ -4071,6 +4078,15 @@ protected:
     MediaQueryResultList m_deviceDependentMediaQueryResults;
     RuleSet* m_ruleSet;
     size_t m_nextRuleSetOrder;
+    struct RelationalMatch {
+        Element* anchor;
+        Optional<Node*> scope;
+        bool matched;
+    };
+    using RelationalCache = GCUnorderedMap<CSSPseudoSelector*, RelationalMatch>;
+    Optional<RelationalCache*> m_relationalCache;
+    bool m_hasRelationalStyle = false;
+    bool m_relationalStyleDirty = false;
     GCAtomicVector<AtomicString> m_ruleSetAttrFilter;
     Optional<MutablePropertyValueList*> m_cssCustomValues;
     GCUnorderedMap<size_t, GCVector<ResolvedVarDeclaration>>

@@ -103,6 +103,7 @@ void CharacterData::setData(String* data)
     STARFISH_ASSERT(data);
     String* oldData = m_data;
     m_data = data;
+    document()->styleResolver().invalidateRelationalStyle(this);
 
     MutationObservationScope scop;
     scop.startCharacterDataMutationScope(this, oldData);
@@ -114,7 +115,11 @@ void CharacterData::setData(String* data)
 
     setNeedsFrameTreeBuild();
 
+    if (isSlotted()) {
+        invalidateAutoDirectionality();
+    }
     notifyDOMEventToParentTree(parentNode(), [oldData, data](Node* parent) {
+        parent->invalidateAutoDirectionality();
         parent->didCharacterDataModified(oldData, data);
     });
 

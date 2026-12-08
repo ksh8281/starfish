@@ -2326,9 +2326,12 @@ private:
     // Callers outside those pseudo-class arguments (top-level rule
     // selectors) must NOT set this.
     bool parseComplexSelectorList(GCVector<CSSSelectorList*>& sList,
-                                  bool stripSubjectDefaultNamespace = false);
-    void parseForgivingSelectorList(GCVector<CSSSelectorList*>& sList);
-    void parseComplexSelector(CSSSelectorList* selectorList);
+                                  bool stripSubjectDefaultNamespace = false,
+                                  bool relative = false);
+    void parseForgivingSelectorList(GCVector<CSSSelectorList*>& list,
+                                    size_t branchStart);
+    void parseComplexSelector(CSSSelectorList* selectorList,
+                              bool relative = false);
     void parseCompoundSelector(CSSSelectorList* selectorList);
     // Removes a compound's leading implicit default-namespace universal
     // selector (added by parseCompoundSelector()) if it turns out to be the
@@ -2390,6 +2393,7 @@ private:
     RefPtr<CSSToken> m_token;
     String* m_error;
     bool m_failedParsing;
+    bool m_insideHas = false;
     // Set by parseCompoundSelector() when the compound it just parsed got an
     // implicit default-namespace universal selector prepended (no explicit
     // type/universal selector of its own) -- see

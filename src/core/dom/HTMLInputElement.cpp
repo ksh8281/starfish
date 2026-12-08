@@ -320,7 +320,12 @@ void HTMLInputElement::setValue(String* val)
     m_dirtyValueFlag = true;
     sanitizeValue();
 
-    if (!oldValue->equals(m_value) || m_shouldDrawCaret) {
+    bool valueChanged = !oldValue->equals(m_value);
+    if (valueChanged) {
+        setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
+        invalidateAutoDirectionality();
+    }
+    if (valueChanged || m_shouldDrawCaret) {
         if (state->equals("range")) {
             setNeedsPainting();
         } else {
@@ -700,6 +705,7 @@ void HTMLInputElement::reset()
     m_value = defaultValue();
     updateCheckedness(defaultChecked());
     sanitizeValue();
+    invalidateAutoDirectionality();
 }
 
 void HTMLInputElement::legacyPreActivationBehavior()
@@ -880,6 +886,7 @@ void HTMLInputElement::didAttributeChanged(QualifiedName name,
             m_value = String::emptyString;
         }
         sanitizeValue();
+        invalidateAutoDirectionality();
         bool image = newType->equals("image");
         bool wasImage = oldType->equals("image");
         if (image != wasImage && !inHTMLConstructionSite()) {
@@ -920,6 +927,7 @@ void HTMLInputElement::didAttributeChanged(QualifiedName name,
             sanitizeValue();
         }
 
+        invalidateAutoDirectionality();
         setNeedsFrameTreeBuild();
     } else if (name == starfish()->staticStrings()->m_checked) {
         if (!m_dirtyCheckness) {
@@ -1227,6 +1235,14 @@ bool HTMLInputElement::isPlaceholderVisible()
 bool HTMLInputElement::supportsFocus()
 {
     return !type()->equals("hidden");
+}
+
+bool HTMLInputElement::typeSupportsDirname(String* type)
+{
+    return type->equals("text") || type->equals("search") ||
+           type->equals("url") || type->equals("tel") ||
+           type->equals("email") || type->equals("password") ||
+           type->equals("hidden") || type->equals("submit");
 }
 
 bool HTMLInputElement::isEditableType()
