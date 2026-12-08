@@ -35,8 +35,7 @@
 #include "core/dom/InputEvent.h"
 #include "core/dom/CompositionEvent.h"
 #include "core/dom/HTMLFormElement.h"
-#include "core/dom/NodeList.h"
-#include "core/dom/NodeListImpl.h"
+#include "core/dom/Traverse.h"
 #include "core/modules/message_loop/MessageLoop.h"
 #include "core/page/BrowsingContext.h"
 #include "core/page/Window.h"
@@ -163,7 +162,6 @@ HTMLInputElement::HTMLInputElement(Document* document,
     , m_checkness(false)
     , m_dirtyCheckness(false)
     , m_previousCheckness(false)
-    , m_previousCheckedRadioButton(nullptr)
     , m_rangeValueAtDragStart(0)
 {
 }
@@ -252,6 +250,11 @@ void HTMLInputElement::setDefaultValue(String* defaultValue)
 // IDL attribute
 String* HTMLInputElement::value()
 {
+    String* inputType = type();
+    if (inputType->equals("radio") || inputType->equals("checkbox")) {
+        auto value = getAttribute(starfish()->staticStrings()->m_value);
+        return value ? value.value() : String::createASCIIString("on");
+    }
     if (!m_dirtiness) {
         if (type()->equals("range")) {
             // The value content attribute has not been through the range
@@ -270,6 +273,11 @@ String* HTMLInputElement::value()
 // https://html.spec.whatwg.org/multipage/input.html#value-sanitization-algorithm
 void HTMLInputElement::setValue(String* val)
 {
+    String* inputType = type();
+    if (inputType->equals("radio") || inputType->equals("checkbox")) {
+        setDefaultValue(val);
+        return;
+    }
     String* oldValue = value();
     m_value = val;
     m_dirtiness = true;
@@ -425,17 +433,19 @@ void HTMLInputElement::setDefaultChecked(bool checked)
 // IDL attribute
 bool HTMLInputElement::checked()
 {
-    if (!m_dirtyCheckness) {
-        return defaultChecked();
-    }
     return m_checkness;
 }
 
 // https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio)
 void HTMLInputElement::setChecked(bool checked)
 {
-    m_checkness = checked;
     m_dirtyCheckness = true;
+    setCheckedness(checked);
+}
+
+void HTMLInputElement::setCheckedness(bool checked)
+{
+    updateCheckedness(checked);
 
     if (type()->equals("radio") && m_checkness) {
         resetRadioButtons();
@@ -448,50 +458,46 @@ void HTMLInputElement::setChecked(bool checked)
 #endif
 }
 
-void HTMLInputElement::resetRadioButtons()
+void HTMLInputElement::updateCheckedness(bool checked)
 {
-    GCVector<HTMLInputElement*>* list = radioButtonGroup();
-    if (!list) {
-        return;
-    }
-
-    for (HTMLInputElement* input : *list) {
-        if (input != this) {
-            input->m_checkness = false;
-        }
+    if (m_checkness != checked) {
+        m_checkness = checked;
+        setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
     }
 }
 
-// https://html.spec.whatwg.org/multipage/input.html#radio-button-group
-GCVector<HTMLInputElement*>* HTMLInputElement::radioButtonGroup()
+void HTMLInputElement::resetRadioButtons()
 {
-    String* name = getAttributeOrEmpty(starfish()->staticStrings()->m_name);
-    if (name->equals(String::emptyString)) {
+    findRadioInGroup([this](HTMLInputElement* input) {
+        if (input != this) {
+            input->updateCheckedness(false);
+        }
+        return false;
+    });
+}
+
+// https://html.spec.whatwg.org/multipage/input.html#radio-button-group
+Optional<HTMLInputElement*> HTMLInputElement::findRadioInGroup(
+    const std::function<bool(HTMLInputElement*)>& match)
+{
+    String* name = domName();
+    if (name->isEmpty()) {
         return nullptr;
     }
-
-    GCVector<HTMLInputElement*>* radioButtonGroup =
-        new GCVector<HTMLInputElement*>();
-
-    HTMLFormElement* form = formOwner(); // It is ok when form is null
-
-    NodeList* nodeList = document()->getElementsByName(name);
-    NodeListImpl& listImpl = nodeList->getNodeListImpl();
-    GCVector<Node*> list;
-    listImpl.getherDescendant(&list, listImpl.root());
-
-    for (Node* n : list) {
-        if (n->isHTMLInputElement()) {
-            HTMLInputElement* input = n->asHTMLInputElement();
+    auto owner = formOwner();
+    Node* root = getRootNode();
+    for (Optional<Node*> node = root; node;
+         node = Traverse::next(node.value(), root)) {
+        if (node.value()->isHTMLInputElement()) {
+            auto* input = node.value()->asHTMLInputElement();
             if (input->type()->equals("radio") &&
-                (form == input->formOwner()) &&
-                (document() == input->document())) {
-                radioButtonGroup->push_back(input);
+                input->domName()->equals(name) && input->formOwner() == owner &&
+                match(input)) {
+                return input;
             }
         }
     }
-
-    return radioButtonGroup;
+    return nullptr;
 }
 
 uint32_t HTMLInputElement::size()
@@ -535,31 +541,19 @@ bool HTMLInputElement::hasActivationBehavior()
     return false;
 }
 
-HTMLInputElement* HTMLInputElement::getCurrentCheckedRadioButton()
+Optional<HTMLInputElement*> HTMLInputElement::getCurrentCheckedRadioButton()
 {
-    GCVector<HTMLInputElement*>* list = radioButtonGroup();
-    if (list) {
-        for (HTMLInputElement* input : *list) {
-            if (input->checked()) {
-                return input;
-            }
-        }
-    }
-    return nullptr;
+    return findRadioInGroup(
+        [](HTMLInputElement* input) { return input->checked(); });
 }
 
 bool HTMLInputElement::isInSameRadioButtonGroup(HTMLInputElement* other)
 {
-    STARFISH_ASSERT(other->type()->equals("radio"));
-    GCVector<HTMLInputElement*>* list = radioButtonGroup();
-    if (list) {
-        for (HTMLInputElement* input : *list) {
-            if (input == other) {
-                return true;
-            }
-        }
-    }
-    return false;
+    auto* name = domName();
+    return type()->equals("radio") && other->type()->equals("radio") &&
+           !name->isEmpty() && other->domName()->equals(name) &&
+           getRootNode() == other->getRootNode() &&
+           formOwner() == other->formOwner();
 }
 
 // https://html.spec.whatwg.org/multipage/input.html#the-input-element:activation-behaviour
@@ -588,7 +582,7 @@ void HTMLInputElement::reset()
     m_dirtyValueFlag = m_dirtyCheckness = false;
 
     m_value = defaultValue();
-    m_checkness = defaultChecked();
+    updateCheckedness(defaultChecked());
     sanitizeValue();
 }
 
@@ -596,14 +590,14 @@ void HTMLInputElement::legacyPreActivationBehavior()
 {
     if (type()->equals("checkbox")) {
         m_previousCheckness = m_checkness;
-        m_checkness = !m_checkness;
+        updateCheckedness(!m_checkness);
         m_dirtyCheckness = true;
     } else if (type()->equals("radio") && !checked()) {
         m_previousCheckedRadioButton = getCurrentCheckedRadioButton();
         if (m_previousCheckedRadioButton) {
-            m_previousCheckedRadioButton->m_checkness = false;
+            m_previousCheckedRadioButton->updateCheckedness(false);
         }
-        m_checkness = true;
+        updateCheckedness(true);
         m_dirtyCheckness = true;
     }
 }
@@ -611,24 +605,20 @@ void HTMLInputElement::legacyPreActivationBehavior()
 void HTMLInputElement::legacyCanceledActivationBehavior()
 {
     if (type()->equals("checkbox")) {
-        m_checkness = m_previousCheckness;
+        updateCheckedness(m_previousCheckness);
     } else if (type()->equals("radio")) {
         if (m_previousCheckedRadioButton &&
-            isInSameRadioButtonGroup(m_previousCheckedRadioButton)) {
-            m_previousCheckedRadioButton->m_checkness = true;
+            isInSameRadioButtonGroup(m_previousCheckedRadioButton.value())) {
+            m_previousCheckedRadioButton->updateCheckedness(true);
         }
-        m_checkness = false;
+        updateCheckedness(false);
     }
     setNeedsFrameTreeBuildWithoutSelf();
 }
 
 bool HTMLInputElement::isListedElement()
 {
-    auto typeString = type();
-    if (!typeString->equals("image")) {
-        return true;
-    }
-    return false;
+    return true;
 }
 
 bool HTMLInputElement::isSizableType()
@@ -699,9 +689,9 @@ void HTMLInputElement::didAttributeChanged(QualifiedName name,
     } else if (name == starfish()->staticStrings()->m_checked) {
         if (!m_dirtyCheckness) {
             if (attributeCreated) {
-                m_checkness = true;
+                updateCheckedness(true);
             } else if (attributeRemoved) {
-                m_checkness = false;
+                updateCheckedness(false);
             }
         }
     } else if (name == starfish()->staticStrings()->m_name) {
