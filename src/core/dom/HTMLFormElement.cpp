@@ -21,6 +21,10 @@
 #include "Starfish.h"
 
 #include "core/dom/HTMLFormElement.h"
+#include "core/dom/RadioNodeList.h"
+#include "core/dom/HTMLCustomElement.h"
+#include "core/dom/CustomElementRegistry.h"
+#include "core/dom/DocumentFragment.h"
 
 #include "core/dom/Document.h"
 #include "core/dom/CharacterData.h"
@@ -61,7 +65,6 @@ namespace Starfish {
 
 HTMLFormElement::HTMLFormElement(Document* document, const QualifiedName& qname)
     : HTMLFormControl(document, qname, false)
-    , m_elements(nullptr)
     , m_plannedNavigationTaskId((size_t)-1)
     , m_isLockedForReset(false)
 {
@@ -378,17 +381,17 @@ bool HTMLFormControl::isButton(HTMLFormControl* node)
 
 HTMLFormElement* HTMLFormControl::form()
 {
-    return formOwner();
+    return formOwner().valueOrNull();
 }
 
-HTMLFormElement* HTMLFormControl::formOwner()
+static Optional<HTMLFormElement*> resolveFormOwner(HTMLElement* element,
+                                                   bool isListed)
 {
-    auto id = getAttribute(QualifiedName(
-        starfish()->staticStrings()->m_formTagName.localNameAtomic()));
-    if (id && isConnected() && (isHTMLInputElement() || isListedElement())) {
-        // HTML resolves an explicit owner against the first matching ID in
-        // the control's tree, even when a nearer ancestor is a form.
-        Node* root = getRootNode();
+    auto id = element->getAttribute(QualifiedName(
+        element->starfish()->staticStrings()->m_formTagName.localNameAtomic()));
+    if (id && isListed && element->isConnected()) {
+        // The first matching ID wins, including when it belongs to a non-form.
+        Node* root = element->getRootNode();
         Optional<Element*> match =
             root->isDocument()
                 ? root->asDocument()->getElementById(id.value())
@@ -397,14 +400,44 @@ HTMLFormElement* HTMLFormControl::formOwner()
                    ? match.value()->asHTMLFormElement()
                    : nullptr;
     }
-    for (Node* p = parentNode(); p; p = p->parentNode()) {
-        if (p->isHTMLIFrameElement()) {
-            return nullptr;
-        } else if (p->isHTMLFormElement()) {
-            return p->asHTMLFormElement();
+    for (Optional<Node*> p = element->parentNode(); p;
+         p = p.value()->parentNode()) {
+        if (p.value()->isHTMLFormElement()) {
+            return p.value()->asHTMLFormElement();
         }
     }
     return nullptr;
+}
+
+Optional<HTMLFormElement*> HTMLFormControl::formOwner()
+{
+    return resolveFormOwner(this, isListedElement());
+}
+
+bool HTMLFormControl::isListedFormAssociatedElement(Element* element)
+{
+    if (element->isHTMLFormControl()) {
+        return element->asHTMLFormControl()->isListedElement();
+    }
+    return element->isHTMLObjectElement() ||
+           (element->isHTMLCustomElement() && element->asHTMLCustomElement()
+                                                  ->customElementRegistryData()
+                                                  ->formAssociated);
+}
+
+bool HTMLFormElement::ownsListedElement(Element* element)
+{
+    // Image buttons are listed controls but form.elements excludes them.
+    return isListedFormAssociatedElement(element) &&
+           !(element->isHTMLInputElement() &&
+             element->asHTMLInputElement()->type()->equals("image")) &&
+           resolveFormOwner(element->asHTMLElement(), true) == this;
+}
+
+bool HTMLFormElement::ownsImage(Element* element)
+{
+    return element->isHTMLImageElement() &&
+           resolveFormOwner(element->asHTMLElement(), false) == this;
 }
 
 bool HTMLFormControl::supportsFocus()
@@ -861,36 +894,31 @@ void HTMLFormElement::clearPlannedNavigationTask()
 
 HTMLFormControlsCollection* HTMLFormElement::elements()
 {
-    if (m_elements) {
-        return m_elements;
+    if (!m_elements) {
+        m_elements = new HTMLFormControlsCollection(this);
     }
-    m_elements =
-        new HTMLFormControlsCollection(this, NodeListImpl::FormElementsFiliter);
-    return m_elements;
+    return m_elements.value();
 }
 
 uint32_t HTMLFormElement::length()
 {
-    if (!m_elements) {
-        elements();
-    }
-    return m_elements->length();
+    return elements()->length();
 }
 
 Element* HTMLFormElement::defaultIndexedGetter(uint32_t idx)
 {
-    if (!m_elements) {
-        elements();
-    }
-    return m_elements->item(idx);
+    return elements()->item(idx);
 }
 
-Element* HTMLFormElement::defaultNamedGetter(String* name)
+Optional<RadioNodeListOrElement> HTMLFormElement::defaultNamedGetter(
+    String* name)
 {
-    if (!m_elements) {
-        elements();
+    auto controls = elements()->namedItem(name);
+    if (controls) {
+        return controls;
     }
-    return m_elements->namedItem(name);
+    // The form's named getter falls back to owned images after listed controls.
+    return RadioNodeList::namedItem(this, name, NodeListImpl::FormImagesFilter);
 }
 
 // HTML determines a control's submitted direction from the DOM even when

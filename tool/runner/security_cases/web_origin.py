@@ -35,6 +35,15 @@ def cases(context):
         handler.end_headers()
         handler.wfile.write(body)
 
+    def frame_policy(handler):
+        page = context.read("assertion/security/file-origin-policy.html")
+        reply(handler, page.encode(), headers=(
+            ("Content-Type", "text/html"),
+            ("Content-Security-Policy", "child-src 'none'; frame-src 'self'"),
+        ))
+
+    context.add_route("/web-origin/frame-policy", frame_policy)
+
     # OPTIONS refuses a preflight (no CORS headers), DELETE records that it
     # arrived, GET reports whether it did.
     deleted = set()
@@ -104,6 +113,8 @@ def cases(context):
         "assertion/security/cookie-domain.html?cross=" + cross))
     yield Case("stylesheet-mime-quirks", context.http(
         "assertion/security/stylesheet-mime-quirks.html?cross=" + cross))
+    yield Case("csp-frame-src-precedence", context.http(
+        "web-origin/frame-policy?action=frame&file=/fixtures/security/file-origin-target.html"))
     yield Case("csp-connect-src", context.http(
         "assertion/security/csp-connect-src.html?cross=" + cross))
 

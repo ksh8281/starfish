@@ -51,10 +51,10 @@ public:
 
     bool hasFrameAncestors() const
     {
-        return m_frameAncestors != nullptr;
+        return m_frameAncestors.hasValue();
     }
 
-    ContentSecurityPolicySourceListDirective* getSourceList(
+    Optional<ContentSecurityPolicySourceListDirective*> getSourceList(
         CSPDirectives directive);
 
     const String* header() const
@@ -83,16 +83,17 @@ private:
     ContentSecurityPolicy* m_contentSecurityPolicy;
     ResourceURL* m_contextURL;
 
-    ContentSecurityPolicySourceListDirective* m_baseURI;
-    ContentSecurityPolicySourceListDirective* m_connectSrc;
-    ContentSecurityPolicySourceListDirective* m_childSrc;
-    ContentSecurityPolicySourceListDirective* m_defaultSrc;
-    ContentSecurityPolicySourceListDirective* m_formAction;
-    ContentSecurityPolicySourceListDirective* m_frameAncestors;
-    ContentSecurityPolicySourceListDirective* m_imgSrc;
-    ContentSecurityPolicySourceListDirective* m_mediaSrc;
-    ContentSecurityPolicySourceListDirective* m_scriptSrc;
-    ContentSecurityPolicySourceListDirective* m_styleSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_baseURI;
+    Optional<ContentSecurityPolicySourceListDirective*> m_connectSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_childSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_defaultSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_formAction;
+    Optional<ContentSecurityPolicySourceListDirective*> m_frameAncestors;
+    Optional<ContentSecurityPolicySourceListDirective*> m_frameSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_imgSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_mediaSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_scriptSrc;
+    Optional<ContentSecurityPolicySourceListDirective*> m_styleSrc;
 
     String* m_header;
     ContentSecurityPolicyHeaderType m_headerType;
@@ -117,6 +118,8 @@ private:
                                         m_formAction));
         GC_set_bit(desc, GC_WORD_OFFSET(ContentSecurityPolicyDirectiveList,
                                         m_frameAncestors));
+        GC_set_bit(desc, GC_WORD_OFFSET(ContentSecurityPolicyDirectiveList,
+                                        m_frameSrc));
         GC_set_bit(
             desc, GC_WORD_OFFSET(ContentSecurityPolicyDirectiveList, m_imgSrc));
         GC_set_bit(desc, GC_WORD_OFFSET(ContentSecurityPolicyDirectiveList,
@@ -130,8 +133,9 @@ private:
             desc, GC_WORD_OFFSET(ContentSecurityPolicyDirectiveList, m_header));
     }
 
-    void setDirective(ContentSecurityPolicySourceListDirective*& directive,
-                      String* name, const GCVector<StringView>& token);
+    void setDirective(
+        Optional<ContentSecurityPolicySourceListDirective*>& directive,
+        String* name, const GCVector<StringView>& token);
 
     bool isMatchingStar(ContentSecurityPolicySourceListDirective* directive,
                         ResourceURL* resUrl);

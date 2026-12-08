@@ -660,3 +660,7 @@ http://web-platform.test:8000/html/interaction/focus/sequential-focus-navigation
 http://web-platform.test:8000/html/semantics/forms/the-input-element/number.html
 http://web-platform.test:8000/html/webappapis/atob/base64.any.html
 http://web-platform.test:8000/html/webappapis/atob/base64.any.worker.html
+http://web-platform.test:8000/html/semantics/forms/the-form-element/form-elements-nameditem-01.html
+http://web-platform.test:8000/html/infrastructure/common-dom-interfaces/collections/radionodelist.html
+http://web-platform.test:8000/html/infrastructure/common-dom-interfaces/collections/htmlformcontrolscollection.html
+http://web-platform.test:8000/html/semantics/forms/the-fieldset-element/HTMLFieldSetElement.html
