@@ -303,7 +303,7 @@ public:
                 }
             };
 
-            if (csp->allowSource(CSPDirectives::ChildSrc, resourceURL, f) ==
+            if (csp->allowSource(CSPDirectives::FrameSrc, resourceURL, f) ==
                 false) {
                 m_isAllowedResponse = false;
                 browsingContext->sourceElement()->markContentDocumentDisabled();
