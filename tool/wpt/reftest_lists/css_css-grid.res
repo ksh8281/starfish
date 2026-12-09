@@ -1185,7 +1185,7 @@ http://web-platform.test:8000/css/css-grid/grid-model/grid-layout-stale-001.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-layout-stale-002.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-margins-no-collapse-001.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-margins-no-collapse-002.html
-# [auto-fail:IMG_MISMATCH] http://web-platform.test:8000/css/css-grid/grid-model/grid-max-content-size-with-max-content-item.html
+http://web-platform.test:8000/css/css-grid/grid-model/grid-max-content-size-with-max-content-item.html
 # [auto-fail:IMG_MISMATCH] http://web-platform.test:8000/css/css-grid/grid-model/grid-multicol-001.html
 # [auto-fail:IMG_MISMATCH] http://web-platform.test:8000/css/css-grid/grid-model/grid-overflow-padding-001.html
 # [auto-fail:IMG_MISMATCH] http://web-platform.test:8000/css/css-grid/grid-model/grid-overflow-padding-002.html

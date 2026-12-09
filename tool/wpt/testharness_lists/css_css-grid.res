@@ -508,7 +508,7 @@ http://web-platform.test:8000/css/css-grid/grid-model/grid-float-002.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-min-max-height-001.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-size-shrink-to-fit-001.html
 http://web-platform.test:8000/css/css-grid/grid-model/grid-support-display-001.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-grid/grid-tracks-fractional-fr.html
+http://web-platform.test:8000/css/css-grid/grid-tracks-fractional-fr.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-grid/grid-tracks-stretched-with-different-flex-factors-sum.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-grid/inheritance.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-grid/layout-algorithm/baseline-alignment-affects-intrinsic-size-001.html

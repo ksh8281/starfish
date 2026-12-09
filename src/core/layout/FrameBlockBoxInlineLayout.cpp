@@ -5516,69 +5516,35 @@ void FrameFlexibleBox::computePreferredWidth(PreferredWidthContext& ctx)
 
 void FrameGridBox::computePreferredWidth(PreferredWidthContext& ctx)
 {
-    LayoutUnit gridPreferredWidth = 0;
-    LayoutUnit gridPreferredMinWidth = 0;
-
     Length width = style()->width();
-    // Measuring itself, a box sizes its content, as a block does.
     if (width.isDefinite(false) && this != ctx.owner()) {
         LayoutUnit unused;
-        gridPreferredWidth = width.specifiedValue(unused, this);
-        gridPreferredWidth =
-            contentWidthAfterApplyingBoxSizing(gridPreferredWidth);
-        gridPreferredMinWidth = gridPreferredWidth;
-        ctx.updatePreferredMinWidth(gridPreferredMinWidth);
-        ctx.updatePreferredWidth(gridPreferredWidth);
-    } else {
-        LayoutUnit availableWidth = 0;
-        if (!canStratchItem()) {
-            availableWidth = ctx.remainingWidth();
-        }
+        LayoutUnit fixed = contentWidthAfterApplyingBoxSizing(
+            width.specifiedValue(unused, this));
+        ctx.updatePreferredMinWidth(fixed);
+        ctx.updatePreferredWidth(fixed);
+        return;
+    }
 
-        // Computing the preferred width below runs a full grid track sizing
-        // that lays out -- and then deliberately dirties -- this grid and all
-        // of its items. Reuse the previous result while the grid is clean, so
-        // measuring an ancestor doesn't re-dirty (and later re-lay) every
-        // clean grid in its subtree on every pass.
-        if (!needsLayout()) {
-            FlexItemMeasureMemo* memo = flexItemMeasureMemo();
-            FlexItemMeasureMemo::GridPreferredWidthEntry* entry =
-                memo ? memo->findGridPreferredWidth(availableWidth) : nullptr;
-            if (entry) {
-                gridPreferredWidth = entry->m_value;
-                gridPreferredMinWidth = gridPreferredWidth;
-                ctx.updatePreferredWidth(gridPreferredWidth);
-                ctx.updatePreferredMinWidth(gridPreferredMinWidth);
-                return;
-            }
-        }
-
-        GridFormattingContext gridFormattingContext(ctx.layoutContext(), this,
-                                                    availableWidth);
-
-        gridFormattingContext.computeColumnsAndRows();
-        gridPreferredWidth = gridFormattingContext.preferredWidth();
-        gridPreferredMinWidth = gridPreferredWidth;
-        ctx.updatePreferredWidth(gridPreferredWidth);
-        ctx.updatePreferredMinWidth(gridPreferredMinWidth);
-
-        ensureFlexItemMeasureMemo()->storeGridPreferredWidth(
-            availableWidth, gridPreferredWidth);
-
-        // FIXME
-        // Implement own logic without calling layout like flex
-        markNeedsLayout();
-
-        Frame* f = firstChild();
-        while (f) {
-            if (!f->isGridItem()) {
-                f = f->next();
-                continue;
-            }
-            f->markNeedsLayout();
-            f = f->next();
+    LayoutUnit availableWidth =
+        canStratchItem() ? LayoutUnit() : ctx.remainingWidth();
+    Optional<FlexItemMeasureMemo*> memo = flexItemMeasureMemo();
+    if (!needsLayout() && memo) {
+        Optional<FlexItemMeasureMemo::GridPreferredWidthEntry*> cached =
+            memo->findGridPreferredWidth(availableWidth);
+        if (cached) {
+            ctx.updatePreferredMinWidth(cached->m_value.m_preferredMinWidth);
+            ctx.updatePreferredWidth(cached->m_value.m_preferredWidth);
+            return;
         }
     }
+
+    GridFormattingContext grid(ctx.layoutContext(), this, availableWidth);
+    auto widths = grid.computeIntrinsicWidths();
+    ctx.updatePreferredMinWidth(widths.m_preferredMinWidth);
+    ctx.updatePreferredWidth(widths.m_preferredWidth);
+    ensureFlexItemMeasureMemo()->storeGridPreferredWidth(availableWidth,
+                                                         widths);
 }
 
 void FrameTableBox::computePreferredWidth(PreferredWidthContext& ctx)
