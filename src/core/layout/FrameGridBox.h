@@ -265,11 +265,6 @@ public:
         m_growthLimit = growthLimit;
     }
 
-    LayoutUnit flexibleLength()
-    {
-        return m_flexibleLength;
-    }
-
     const GridLength& min() const
     {
         return m_min;
@@ -299,6 +294,11 @@ public:
     bool isImplicitLine() const
     {
         return m_implicitLine;
+    }
+
+    double flexFactor() const
+    {
+        return m_max.isFlexibleLength() ? m_max.flexibleLength() : 0;
     }
 
     bool isLength() const
@@ -343,11 +343,11 @@ public:
     {
     }
 
-    // The 'computed' is for the 'fr' unit.
-    GridTrack(LayoutUnit fr, bool computed)
-        : m_flexibleLength(fr)
-        , m_type(GridTrackType::kFlexibleLength)
+    static GridTrack flexible(const GridLength& breadth)
     {
+        GridTrack track(GridTrackType::kFlexibleLength);
+        track.m_max = breadth;
+        return track;
     }
 
     GridTrack(GridLength min, GridLength max)
@@ -370,7 +370,6 @@ public:
 private:
     LayoutUnit m_size;
     LayoutUnit m_growthLimit;
-    LayoutUnit m_flexibleLength;
     GridLength m_min;
     GridLength m_max;
     bool m_implicitLine{ false };
@@ -402,7 +401,7 @@ public:
     bool needsGridItemLayout(FrameBox* gridItem, ComputedStyle* style,
                              bool testWidthOnly);
 
-    LayoutUnit preferredWidth();
+    PreferredWidthValue computeIntrinsicWidths();
 
     LayoutContext& layoutContext()
     {
@@ -415,6 +414,7 @@ public:
 
 private:
     void buildGridTrackTemplate();
+    void initializeColumnTrackSizes();
     void layoutGridItems();
 
     void initializeGridTemplateAreas();

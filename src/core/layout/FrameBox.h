@@ -121,13 +121,11 @@ struct FlexItemMeasureMemo : public gc {
         bool m_valid : 1;
     };
 
-    // Preferred (max-content) width of a grid container. Computing it runs a
-    // full grid track sizing that lays out and dirties every grid item (see
-    // FrameGridBox::computePreferredWidth()), so reusing it for a clean grid
-    // also keeps the whole subtree clean.
+    // Keep both intrinsic widths together so a clean grid can reuse one
+    // measurement for flex sizing and shrink-to-fit layout.
     struct GridPreferredWidthEntry {
         LayoutUnit m_availableWidth;
-        LayoutUnit m_value;
+        PreferredWidthValue m_value;
         bool m_valid : 1;
     };
 
@@ -184,7 +182,8 @@ struct FlexItemMeasureMemo : public gc {
         return nullptr;
     }
 
-    void storeGridPreferredWidth(LayoutUnit availableWidth, LayoutUnit value)
+    void storeGridPreferredWidth(LayoutUnit availableWidth,
+                                 PreferredWidthValue value)
     {
         GridPreferredWidthEntry* e = findGridPreferredWidth(availableWidth);
         if (!e) {

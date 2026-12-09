@@ -94,16 +94,87 @@ GridFormattingContext::GridFormattingContext(LayoutContext& ctx,
     }
 }
 
-LayoutUnit GridFormattingContext::preferredWidth()
+// Find the size of an fr for the columns an item spans. Tracks whose
+// shares would undercut their base sizes become inflexible on the next pass.
+// https://drafts.csswg.org/css-grid/#algo-find-fr-size
+static double intrinsicFlexFraction(const GridArea& area,
+                                    const GCVector<GridTrack>& columns,
+                                    LayoutUnit gap)
 {
-    LayoutUnit sumOfWidths = 0;
-    for (size_t col = 1; col < m_gridTemplateColumns.size(); col++) {
-        sumOfWidths += m_gridTemplateColumns[col].size();
+    size_t start = area.columnStart();
+    size_t end = area.columnEnd();
+    if (end == start + 1) {
+        double factor = columns[start].flexFactor();
+        return factor > 0
+                   ? area.preferredWidth().toDouble() / std::max(1.0, factor)
+                   : 0;
+    }
+    LayoutUnit space = area.preferredWidth() - gap * (end - start - 1);
+    double fraction = std::numeric_limits<double>::infinity();
+    size_t previousCount = 0;
+    for (;;) {
+        LayoutUnit remaining = space;
+        size_t count = 0;
+        double factors = 0;
+        for (size_t i = start; i < end; ++i) {
+            double factor = columns[i].flexFactor();
+            if (factor > 0 &&
+                columns[i].size().toDouble() <= fraction * factor) {
+                ++count;
+                factors += factor;
+            } else {
+                remaining -= columns[i].size();
+            }
+        }
+        if (count == 0 || remaining <= 0) {
+            return 0;
+        }
+        fraction = remaining.toDouble() / std::max(1.0, factors);
+        if (count == previousCount) {
+            return fraction;
+        }
+        previousCount = count;
+    }
+}
+
+// https://drafts.csswg.org/css-grid/#intrinsic-sizes
+PreferredWidthValue GridFormattingContext::computeIntrinsicWidths()
+{
+    initializeColumnTrackSizes();
+    const size_t count = m_gridTemplateColumns.size() - 1;
+    LayoutUnit gaps = count > 1 ? m_columnGap * (count - 1) : LayoutUnit();
+    LayoutUnit minimum = gaps;
+    double fraction = 0;
+    bool hasFlex = false;
+    for (size_t i = 1; i <= count; ++i) {
+        auto& track = m_gridTemplateColumns[i];
+        minimum += track.size();
+        double factor = track.flexFactor();
+        if (factor > 0) {
+            hasFlex = true;
+            fraction = std::max(fraction, track.size().toDouble() /
+                                              std::max(1.0, factor));
+        } else {
+            // With indefinite free space, tracks can grow to their limits.
+            track.setSize(std::max(track.size(), track.growthLimit()));
+        }
+    }
+    if (hasFlex) {
+        for (const auto& area : m_orderedGridArea) {
+            fraction = std::max(
+                fraction, intrinsicFlexFraction(area, m_gridTemplateColumns,
+                                                m_columnGap));
+        }
     }
 
-    sumOfWidths += m_columnGap * (m_gridTemplateColumns.size() - 2);
-
-    return sumOfWidths;
+    double maximum = gaps.toDouble();
+    for (size_t i = 1; i <= count; ++i) {
+        const auto& track = m_gridTemplateColumns[i];
+        maximum +=
+            std::max(track.size().toDouble(), fraction * track.flexFactor());
+    }
+    return PreferredWidthValue(LayoutUnit(maximum + LayoutUnit::epsilon() / 2),
+                               minimum);
 }
 
 void GridFormattingContext::computeColumnsAndRows()
@@ -840,7 +911,7 @@ GridTrack GridFormattingContext::gridTrackSizeToGridTrack(
             gridTrackSize->as<GridTrackSizeLength>();
         GridLength gridLength = gridTrackSizeLength->gridLegnth();
         if (gridLength.isFlexibleLength()) {
-            return GridTrack(gridLength.flexibleLength(), false);
+            return GridTrack::flexible(gridLength);
         }
 
         STARFISH_ASSERT(gridLength.isLength());
@@ -1066,13 +1137,18 @@ void GridFormattingContext::initializeGridTracksWithAutoRepeat(
     }
 }
 
-void GridFormattingContext::buildGridTrackTemplate()
+void GridFormattingContext::initializeColumnTrackSizes()
 {
     initializeGridTemplateAreas();
     placeGridItemsIntoCells();
 
     initializePreferredWidths();
     resolveIntrinsicColumnTrackSizes();
+}
+
+void GridFormattingContext::buildGridTrackTemplate()
+{
+    initializeColumnTrackSizes();
     maximizeColumnTracks();
     expandFlexibleColumnTracks();
     stretchAutoColumnTracks();
@@ -1177,33 +1253,33 @@ void GridFormattingContext::initializePreferredWidths()
                     : style->width().fixed() + mbp.width();
             preferredMinWidth = contentWidth = width;
         } else {
+            // Grid track sizing needs the unwrapped max-content contribution
+            // even when the grid itself has no definite inline size.
+            LayoutUnit measureWidth = intMaxForLayoutUnit;
             auto cache = m_layoutContext.testGridItemPreferredWidthCache(
-                gridItemBox, m_availableWidth);
-            if (cache.hasValue()) {
-                contentWidth = cache.getValue().first + mbp.width();
-                preferredMinWidth = cache.getValue().second + mbp.width();
+                gridItemBox, measureWidth);
+            if (cache) {
+                contentWidth = cache.value().first + mbp.width();
+                preferredMinWidth = cache.value().second + mbp.width();
             } else {
                 PreferredWidthContext p(m_layoutContext, nullptr, gridItemBox,
-                                        gridItemBox, m_availableWidth);
+                                        gridItemBox, measureWidth);
                 p.computePreferredWidth();
                 contentWidth = p.preferredWidth() + mbp.width();
                 preferredMinWidth = p.preferredMinWidth() + mbp.width();
                 m_layoutContext.registerToGridItemPreferredWidthCache(
-                    gridItemBox, m_availableWidth, p.preferredWidth(),
+                    gridItemBox, measureWidth, p.preferredWidth(),
                     p.preferredMinWidth());
             }
 
-            // https://drafts.csswg.org/css-grid/#min-size-auto
-            // The automatic minimum size of a grid item that is a scroll
-            // container is zero, so such an item lets its track shrink below
-            // its content instead of overflowing the grid. Only when there is
-            // a width to size the track against: with no available width,
-            // which is the intrinsic pass of computePreferredWidth(),
-            // maximizeColumnTracks() never grows the track back up to its
-            // growth limit, so the grid would report a zero max-content width
-            // and collapse instead of shrinking to fit its content.
-            if (m_availableWidth > 0 && style->minWidth().isAuto() &&
-                style->overflowX() != OverflowValue::VisibleOverflow) {
+            if (style->width().isMaxContent()) {
+                preferredMinWidth = contentWidth;
+            } else if (style->width().isMinContent()) {
+                contentWidth = preferredMinWidth;
+            } else if (style->minWidth().isAuto() &&
+                       (style->overflowX() == OverflowValue::HiddenOverflow ||
+                        style->overflowX() == OverflowValue::ScrollOverflow ||
+                        style->overflowX() == OverflowValue::AutoOverflow)) {
                 preferredMinWidth = mbp.width();
             }
         }
@@ -1236,7 +1312,7 @@ void GridFormattingContext::resolveIntrinsicColumnTrackSizes()
         } else if (track.isMinContent()) {
             track.setSize(minContent);
         } else if (track.isMaxContent()) {
-            track.setSize(maxContent);
+            track.setSize(std::max(track.size(), maxContent));
         } else if (track.isMinMax()) {
             // TODO: min- and max-content
             GridLength minGridLength = track.min();
@@ -1298,39 +1374,36 @@ void GridFormattingContext::increaseColumnGridTracksForSpans(
             continue;
         }
 
-        LayoutUnit sumOfTracks = 0;
-        LayoutUnit numOfAutoTracks = 0;
+        LayoutUnit gaps =
+            m_columnGap * (gridArea->columnEnd() - gridArea->columnStart() - 1);
+        LayoutUnit minExtra = gridArea->preferredMinWidth() - gaps;
+        LayoutUnit maxExtra = gridArea->preferredWidth() - gaps;
+        size_t count = 0;
         for (size_t i = gridArea->columnStart(); i < gridArea->columnEnd();
-             i++) {
-            GridTrack* track = &m_gridTemplateColumns[i];
-            sumOfTracks += track->size();
-            if (track->isAuto()) {
-                numOfAutoTracks += 1;
+             ++i) {
+            const auto& track = m_gridTemplateColumns[i];
+            minExtra -= track.size();
+            maxExtra -= std::max(track.size(), track.growthLimit());
+            if (track.isAuto()) {
+                ++count;
             }
         }
-
-        if (numOfAutoTracks == 0) {
+        if (count == 0 || (minExtra <= 0 && maxExtra <= 0)) {
             continue;
         }
 
-        LayoutUnit spannedGaps =
-            (gridArea->columnEnd() - gridArea->columnStart() - 1) * m_columnGap;
-        LayoutUnit requiredSpace =
-            gridArea->preferredWidth() - sumOfTracks - spannedGaps;
-        if (requiredSpace <= 0) {
-            continue;
-        }
-
-        // The space the item still needs is shared by the auto tracks it
-        // spans, on top of the size they already have.
-        LayoutUnit eachColumnSize = requiredSpace.toDouble() / numOfAutoTracks;
+        // Spanning items contribute separately to the track bases and limits.
+        // Using the max-content width for both would prevent the item wrapping.
+        LayoutUnit minShare = std::max(0.0, minExtra.toDouble()) / count;
+        LayoutUnit maxShare = std::max(0.0, maxExtra.toDouble()) / count;
         for (size_t i = gridArea->columnStart(); i < gridArea->columnEnd();
-             i++) {
-            GridTrack* track = &m_gridTemplateColumns[i];
-            if (track->isAuto()) {
-                track->setSize(track->size() + eachColumnSize);
-                track->setGrowthLimit(
-                    std::max(track->size(), track->growthLimit()));
+             ++i) {
+            auto& track = m_gridTemplateColumns[i];
+            if (track.isAuto()) {
+                auto limit =
+                    std::max(track.size(), track.growthLimit()) + maxShare;
+                track.setSize(track.size() + minShare);
+                track.setGrowthLimit(std::max(track.size(), limit));
             }
         }
     }
@@ -1416,46 +1489,43 @@ void GridFormattingContext::maximizeColumnTracks()
     }
 }
 
+// Quantize track boundaries after sharing free space. Rounding each share
+// independently can lose enough space to wrap a max-content item.
+static void distributeFlexibleTracks(GCVector<GridTrack>& tracks,
+                                     LayoutUnit space, double factorSum)
+{
+    double factors = 0;
+    double previousEdge = 0;
+    for (size_t i = 1; i < tracks.size(); ++i) {
+        auto& track = tracks[i];
+        double factor = track.flexFactor();
+        if (factor > 0) {
+            factors += factor;
+            double edge = std::round(space.rawValue() * (factors / factorSum));
+            LayoutUnit size((edge - previousEdge) / kFixedPointDenominator);
+            track.setSize(std::max(track.size(), size));
+            previousEdge = edge;
+        }
+    }
+}
+
 void GridFormattingContext::expandFlexibleColumnTracks()
 {
-    LayoutUnit sumOfFrs = 0;
-    LayoutUnit sumOfColumnWidths = 0;
-    for (size_t i = 1; i < m_gridTemplateColumns.size(); i++) {
-        GridTrack& track = m_gridTemplateColumns[i];
-
-        if (track.isFlexibleLength()) {
-            sumOfFrs += track.flexibleLength();
-        } else if (track.isMinMax() && track.max().isFlexibleLength()) {
-            sumOfFrs += LayoutUnit(track.max().flexibleLength());
+    double factors = 0;
+    LayoutUnit remaining =
+        m_availableWidth - m_columnGap * (m_gridTemplateColumns.size() - 2);
+    for (size_t i = 1; i < m_gridTemplateColumns.size(); ++i) {
+        const auto& track = m_gridTemplateColumns[i];
+        double factor = track.flexFactor();
+        if (factor > 0) {
+            factors += factor;
         } else {
-            sumOfColumnWidths += m_gridTemplateColumns[i].size();
+            remaining -= track.size();
         }
     }
-
-    if (sumOfFrs < 1) {
-        sumOfFrs = 1;
-    }
-
-    LayoutUnit gapSpace = m_columnGap * (m_gridTemplateColumns.size() - 2);
-    LayoutUnit remainingSpace =
-        m_availableWidth - (sumOfColumnWidths + gapSpace);
-
-    if (remainingSpace <= 0) {
-        return;
-    }
-
-    for (size_t i = 1; i < m_gridTemplateColumns.size(); i++) {
-        GridTrack& track = m_gridTemplateColumns[i];
-
-        if (track.isFlexibleLength()) {
-            LayoutUnit width =
-                (track.flexibleLength().toDouble() / sumOfFrs) * remainingSpace;
-            track.setSize(std::max(track.size(), width));
-        } else if (track.isMinMax() && track.max().isFlexibleLength()) {
-            LayoutUnit width =
-                (track.max().flexibleLength() / sumOfFrs) * remainingSpace;
-            track.setSize(std::max(track.size(), width));
-        }
+    if (remaining > 0 && factors > 0) {
+        distributeFlexibleTracks(m_gridTemplateColumns, remaining,
+                                 std::max(1.0, factors));
     }
 }
 
@@ -1666,56 +1736,27 @@ void GridFormattingContext::increaseRowGridTracksForSpans(
 
 void GridFormattingContext::expandFlexibleRowTracks()
 {
-    LayoutUnit sumOfFrs = 0;
-    LayoutUnit sumOfRowHeights = 0;
-    LayoutUnit maxHeightSoFar = 0;
-    for (size_t i = 1; i < m_gridTemplateRows.size(); i++) {
-        GridTrack& track = m_gridTemplateRows[i];
-
-        if (track.isFlexibleLength()) {
-            sumOfFrs += track.flexibleLength();
-            maxHeightSoFar = std::max(maxHeightSoFar, track.size());
-        } else if (track.isMinMax() && track.max().isFlexibleLength()) {
-            sumOfFrs += LayoutUnit(track.max().flexibleLength());
+    double factors = 0;
+    LayoutUnit nonFlexible = m_rowGap * (m_gridTemplateRows.size() - 2);
+    LayoutUnit maxHeight = 0;
+    for (size_t i = 1; i < m_gridTemplateRows.size(); ++i) {
+        auto& track = m_gridTemplateRows[i];
+        double factor = track.flexFactor();
+        if (factor > 0) {
+            factors += factor;
+            if (track.isFlexibleLength()) {
+                maxHeight = std::max(maxHeight, track.size());
+            }
         } else {
-            sumOfRowHeights += m_gridTemplateRows[i].size();
+            nonFlexible += track.size();
         }
     }
 
-    if (sumOfFrs < 1) {
-        sumOfFrs = 1;
-    }
-
-    LayoutUnit flexFraction = 0;
-    LayoutUnit flexFactor = 1;
-    Optional<LayoutUnit> definiteHeight = definiteContainerHeight();
-    if (definiteHeight) {
-        LayoutUnit availableHeight = definiteHeight.value();
-        LayoutUnit gapSpace = m_rowGap * (m_gridTemplateRows.size() - 2);
-        LayoutUnit remainingSpace =
-            availableHeight - (sumOfRowHeights + gapSpace);
-        flexFraction = remainingSpace;
-        flexFactor = sumOfFrs;
-    } else {
-        flexFraction = maxHeightSoFar;
-    }
-
-    if (flexFraction <= 0) {
-        return;
-    }
-
-    for (size_t i = 1; i < m_gridTemplateRows.size(); i++) {
-        GridTrack& track = m_gridTemplateRows[i];
-
-        if (track.isFlexibleLength()) {
-            LayoutUnit height =
-                (track.flexibleLength().toDouble() / flexFactor) * flexFraction;
-            track.setSize(std::max(track.size(), height));
-        } else if (track.isMinMax() && track.max().isFlexibleLength()) {
-            LayoutUnit height =
-                (track.max().flexibleLength() / flexFactor) * flexFraction;
-            track.setSize(std::max(track.size(), height));
-        }
+    Optional<LayoutUnit> height = definiteContainerHeight();
+    LayoutUnit space = height ? height.value() - nonFlexible : maxHeight;
+    if (space > 0 && factors > 0) {
+        distributeFlexibleTracks(m_gridTemplateRows, space,
+                                 height ? std::max(1.0, factors) : 1.0);
     }
 }
 
