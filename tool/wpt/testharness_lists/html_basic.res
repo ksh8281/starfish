@@ -595,6 +595,12 @@ http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.tit
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.scripts.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.head-01.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-same.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-case.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-id.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-namespace.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-newelements.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-null-undef.html
+http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-param.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-liveness.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByName/document.getElementsByName-interface.html
 http://web-platform.test:8000/html/dom/documents/dom-tree-accessors/document.getElementsByClassName-same.html

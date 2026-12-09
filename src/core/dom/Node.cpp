@@ -131,13 +131,19 @@ NodeList* RareNodeMembers::ensureQueryInActiveNodeListVectorForName(
         }
     }
 
-    QualifiedName* ptr = new QualifiedName(
-        AtomicString::emptyAtomicString(),
-        AtomicString::createAtomicString(ownerNode->starfish(), query));
-
+    // getElementsByName includes every HTML element with this name, including
+    // named iframes. Document named properties have different matching rules.
+    // https://html.spec.whatwg.org/multipage/dom.html#dom-document-getelementsbyname
+    auto matchesName = [](Node* node, void* data, GCVector<Node*>*) {
+        if (!node->isHTMLElement()) {
+            return false;
+        }
+        auto name = node->asElement()->getAttribute(
+            node->starfish()->staticStrings()->m_name);
+        return name && name.value()->equals(static_cast<String*>(data));
+    };
     m_activeNodeListVectorForName->emplace_back(std::make_pair(
-        query,
-        new NodeList(ownerNode, NodeListImpl::NamedAccessFilter, ptr, false)));
+        query, new NodeList(ownerNode, matchesName, query, false)));
     return m_activeNodeListVectorForName->back().second;
 }
 
