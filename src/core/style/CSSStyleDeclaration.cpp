@@ -1887,6 +1887,14 @@ bool CSSStyleDeclaration::shouldKeepAppearanceOrder(
     }
 
     switch (keyKind) {
+    case CSSStyleValuePair::KeyKind::Width:
+        return hasCSSValuePair(CSSStyleValuePair::KeyKind::InlineSize);
+    case CSSStyleValuePair::KeyKind::InlineSize:
+        return hasCSSValuePair(CSSStyleValuePair::KeyKind::Width);
+    case CSSStyleValuePair::KeyKind::Height:
+        return hasCSSValuePair(CSSStyleValuePair::KeyKind::BlockSize);
+    case CSSStyleValuePair::KeyKind::BlockSize:
+        return hasCSSValuePair(CSSStyleValuePair::KeyKind::Height);
     case CSSStyleValuePair::KeyKind::MarginBlockStart:
     case CSSStyleValuePair::KeyKind::MarginBlockEnd:
         if (hasCSSValuePair(CSSStyleValuePair::KeyKind::MarginTop) ||

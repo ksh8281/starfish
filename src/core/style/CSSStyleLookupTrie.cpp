@@ -403,6 +403,9 @@ CSSStyleValuePair::KeyKind CSSStyleLookupTrie::lookupCSSStyle(const char* data,
             }
             break;
         case 'b':
+            if (memcmp(data, "block-size", 10) == 0) {
+                return CSSStyleValuePair::KeyKind::BlockSize;
+            }
             if (memcmp(data, "background", 10) == 0) {
                 return CSSStyleValuePair::KeyKind::Background;
             }
@@ -506,6 +509,11 @@ CSSStyleValuePair::KeyKind CSSStyleLookupTrie::lookupCSSStyle(const char* data,
         // grid-column
         // mask-repeat
         switch (data[0]) {
+        case 'i':
+            if (memcmp(data, "inline-size", 11) == 0) {
+                return CSSStyleValuePair::KeyKind::InlineSize;
+            }
+            break;
         case 'a':
             if (memcmp(data, "align-items", 11) == 0) {
                 return CSSStyleValuePair::KeyKind::AlignItems;
@@ -1810,6 +1818,9 @@ CSSStyleValuePair::KeyKind CSSStyleLookupTrie::lookupCSSStyleCamelCase(
             }
             break;
         case 'b':
+            if (memcmp(data, "blockSize", 9) == 0) {
+                return CSSStyleValuePair::KeyKind::BlockSize;
+            }
             if (memcmp(data, "borderTop", 9) == 0) {
                 return CSSStyleValuePair::KeyKind::BorderTop;
             }
@@ -1893,6 +1904,11 @@ CSSStyleValuePair::KeyKind CSSStyleLookupTrie::lookupCSSStyleCamelCase(
         break;
     case 10:
         switch (data[0]) {
+        case 'i':
+            if (memcmp(data, "inlineSize", 10) == 0) {
+                return CSSStyleValuePair::KeyKind::InlineSize;
+            }
+            break;
         case 'a':
             if (memcmp(data, "alignItems", 10) == 0) {
                 return CSSStyleValuePair::KeyKind::AlignItems;

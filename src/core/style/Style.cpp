@@ -3967,6 +3967,7 @@ void StyleResolver::applyProperty(Element* element,
             style->m_clear = newCssValue.clearValue();
         }
         break;
+    case CSSStyleValuePair::KeyKind::InlineSize:
     case CSSStyleValuePair::KeyKind::Width:
         if (newCssValue.valueKind() == CSSStyleValuePair::ValueKind::Inherit) {
             style->setWidth(parentStyle->width());
@@ -4073,6 +4074,7 @@ void StyleResolver::applyProperty(Element* element,
             }
         }
         break;
+    case CSSStyleValuePair::KeyKind::BlockSize:
     case CSSStyleValuePair::KeyKind::Height:
         if (newCssValue.valueKind() == CSSStyleValuePair::ValueKind::Inherit) {
             style->setHeight(parentStyle->height());
@@ -8794,6 +8796,10 @@ static CSSStyleValuePair::KeyKind physicalCascadeKey(
     // belong to the same cascade as their corresponding physical sides.
     bool rtl = direction == DirectionValue::RtlDirectionValue;
     switch (key) {
+    case Key::InlineSize:
+        return Key::Width;
+    case Key::BlockSize:
+        return Key::Height;
 #define MAP_SIDES(Prefix, Suffix)                                            \
     case Key::Prefix##BlockStart##Suffix:                                    \
         return Key::Prefix##Top##Suffix;                                     \
@@ -15319,6 +15325,21 @@ bool CSSStyleValuePair::updateValueUnitWidthHeightKeyword(
     }
     m_valueKind = CSSStyleValuePair::ValueKind::WidthHeightKeywordValueKind;
     return true;
+}
+
+// CSS Values 4, Appendix C limits quirky lengths to physical dimensions.
+bool CSSStyleValuePair::updateValueInlineSize(Document* document,
+                                              const CSSTokenVector& tokens)
+{
+    return updateValueWidthHeightKeyword(tokens) ||
+           updateValueLength(tokens, CSSPropertyParser::AllowPercent |
+                                         CSSPropertyParser::AllowAuto);
+}
+
+bool CSSStyleValuePair::updateValueBlockSize(Document* document,
+                                             const CSSTokenVector& tokens)
+{
+    return updateValueInlineSize(document, tokens);
 }
 
 bool CSSStyleValuePair::updateValueWidth(Document* document,

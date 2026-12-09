@@ -30,9 +30,9 @@ http://web-platform.test:8000/css/css-logical/logical-values-float-clear.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/logicalprops-with-deferred-writing-mode.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/logicalprops-with-variables-revert.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/logicalprops-with-variables.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/block-size-computed.html
-# [vacuous-pass:PROPERTY_UNSUPPORTED] http://web-platform.test:8000/css/css-logical/parsing/block-size-invalid.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/block-size-valid.html
+http://web-platform.test:8000/css/css-logical/parsing/block-size-computed.html
+http://web-platform.test:8000/css/css-logical/parsing/block-size-invalid.html
+http://web-platform.test:8000/css/css-logical/parsing/block-size-valid.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/border-block-color-computed.html
 # [vacuous-pass:PROPERTY_UNSUPPORTED] http://web-platform.test:8000/css/css-logical/parsing/border-block-color-invalid.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/border-block-color-valid.html
@@ -53,9 +53,9 @@ http://web-platform.test:8000/css/css-logical/parsing/border-inline-style-invali
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/border-inline-width-computed.html
 # [vacuous-pass:PROPERTY_UNSUPPORTED] http://web-platform.test:8000/css/css-logical/parsing/border-inline-width-invalid.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/border-inline-width-valid.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/inline-size-computed.html
-# [vacuous-pass:PROPERTY_UNSUPPORTED] http://web-platform.test:8000/css/css-logical/parsing/inline-size-invalid.html
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/inline-size-valid.html
+http://web-platform.test:8000/css/css-logical/parsing/inline-size-computed.html
+http://web-platform.test:8000/css/css-logical/parsing/inline-size-invalid.html
+http://web-platform.test:8000/css/css-logical/parsing/inline-size-valid.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/inset-block-inline-computed.html
 # [vacuous-pass:PROPERTY_UNSUPPORTED] http://web-platform.test:8000/css/css-logical/parsing/inset-block-inline-invalid.html
 # [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/css/css-logical/parsing/inset-block-inline-shorthand.html

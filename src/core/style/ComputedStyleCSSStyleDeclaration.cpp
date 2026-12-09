@@ -228,8 +228,10 @@ ComputedStyleCSSStyleDeclaration::requiredStage(
         return requiredStageForLength(style->border().bottom().width());
     case CSSStyleValuePair::KeyKind::BorderLeftWidth:
         return requiredStageForLength(style->border().left().width());
+    case CSSStyleValuePair::KeyKind::InlineSize:
     case CSSStyleValuePair::KeyKind::Width:
         return requiredStageForLength(style->width());
+    case CSSStyleValuePair::KeyKind::BlockSize:
     case CSSStyleValuePair::KeyKind::Height:
         return requiredStageForLength(style->height());
     case CSSStyleValuePair::KeyKind::PaddingInlineEnd:
@@ -935,9 +937,10 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
             addValuePair(r);
         }
     } break;
+    case CSSStyleValuePair::KeyKind::InlineSize:
     case CSSStyleValuePair::KeyKind::Width: {
         CSSStyleValuePair w;
-        w.setKeyKind(CSSStyleValuePair::KeyKind::Width);
+        w.setKeyKind(keyKind);
         if (style->width().isFixed()) {
             w.setLengthValue(CSSLength(style->width().fixed()));
         } else if (frame && style->width().isDefinite(true)) {
@@ -949,13 +952,14 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
             // cssom-1 #resolved-values: without a layout box the resolved
             // value is the computed value.
             w = lengthToCSSStyleValue(style->width());
-            w.setKeyKind(CSSStyleValuePair::KeyKind::Width);
+            w.setKeyKind(keyKind);
         }
         addValuePair(w);
     } break;
+    case CSSStyleValuePair::KeyKind::BlockSize:
     case CSSStyleValuePair::KeyKind::Height: {
         CSSStyleValuePair h;
-        h.setKeyKind(CSSStyleValuePair::KeyKind::Height);
+        h.setKeyKind(keyKind);
         if (style->height().isFixed()) {
             h.setLengthValue(CSSLength(style->height().fixed()));
         } else if (frame && frame->isFrameBox()) {
@@ -977,7 +981,7 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
             // cssom-1 #resolved-values: without a layout box the resolved
             // value is the computed value.
             h = lengthToCSSStyleValue(style->height());
-            h.setKeyKind(CSSStyleValuePair::KeyKind::Height);
+            h.setKeyKind(keyKind);
         }
         addValuePair(h);
     } break;

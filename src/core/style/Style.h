@@ -784,6 +784,8 @@ class CSSFilterFunction;
     F(Bottom, bottom, "bottom")                                                \
     F(Left, left, "left")                                                      \
     F(Right, right, "right")                                                   \
+    F(InlineSize, inlineSize, "inline-size")                                   \
+    F(BlockSize, blockSize, "block-size")                                      \
     F(Width, width, "width")                                                   \
     F(Height, height, "height")                                                \
     F(MaxWidth, maxWidth, "max-width")                                         \
