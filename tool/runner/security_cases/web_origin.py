@@ -1,6 +1,6 @@
 """Same-origin policy cases; the cross origin is localhost on this server."""
 
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import Case, Suite
 
@@ -115,6 +115,16 @@ def cases(context):
         "assertion/security/stylesheet-mime-quirks.html?cross=" + cross))
     yield Case("csp-frame-src-precedence", context.http(
         "web-origin/frame-policy?action=frame&file=/fixtures/security/file-origin-target.html"))
+    frame_target = "/fixtures/security/file-origin-target.html"
+    for name, destination, allowed in (
+        ("relative", frame_target, "true"),
+        ("cross-origin", cross + frame_target, "false"),
+    ):
+        redirect_url = "/web-origin/redirect?" + urlencode({"to": destination})
+        query = urlencode({"action": "frame", "file": redirect_url,
+                           "allowed": allowed})
+        yield Case("csp-frame-redirect-" + name,
+                   context.http("web-origin/frame-policy?" + query))
     yield Case("csp-connect-src", context.http(
         "assertion/security/csp-connect-src.html?cross=" + cross))
 
