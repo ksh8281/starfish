@@ -1937,6 +1937,7 @@ ComputedStyleDamage compareStyle(ComputedStyle* oldStyle,
 
     if (newStyle->width() != oldStyle->width()) {
         damagedKeys[CSSStyleValuePair::KeyKind::Width] = true;
+        damagedKeys[CSSStyleValuePair::KeyKind::InlineSize] = true;
         damage = static_cast<ComputedStyleDamage>(
             ComputedStyleDamage::ComputedStyleDamageLayout | damage);
     }
@@ -1955,6 +1956,7 @@ ComputedStyleDamage compareStyle(ComputedStyle* oldStyle,
 
     if (newStyle->height() != oldStyle->height()) {
         damagedKeys[CSSStyleValuePair::KeyKind::Height] = true;
+        damagedKeys[CSSStyleValuePair::KeyKind::BlockSize] = true;
         damage = static_cast<ComputedStyleDamage>(
             ComputedStyleDamage::ComputedStyleDamageLayout | damage);
     }

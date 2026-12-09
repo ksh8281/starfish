@@ -1733,6 +1733,7 @@ section are supported.
 | [Text direction](https://www.w3.org/TR/2011/REC-CSS2-20110607/visuren.html#direction) | direction | ltr &#124; rtl | Specifies the text direction. **Both `ltr` and `rtl` PARSE**, but layout/selectors honor only `ltr` (the `:dir(rtl)` selector parses but never matches). For RTL content prefer the HTML attribute `<html dir="rtl">`, which is honored by the line-break/bidi pipeline. | Development status: experimental |
 | | unicode-bidi | normal &#124; embed &#124; isolate | Together with `direction`, controls handling of bidirectional text. **`bidi-override`, `isolate-override`, `plaintext` are NOT recognized.** | Development status: experimental |
 | [Width, height](https://www.w3.org/TR/2011/REC-CSS2-20110607/visudet.html#q10.0) | width | &lt;length&gt; &#124; &lt;percentage&gt; &#124; auto &#124; available &#124; min-content &#124; max-content &#124; fit-content | Sets the width of an element. The intrinsic-sizing keywords (`available`/`min-content`/`max-content`/`fit-content`) parse and are honored by layout. **Standard CSS3 `fit-content(<length>)` function form is NOT recognized** — only the bare keyword. **Quirks-mode unitless lengths** (`width: 100`) are accepted only when the document has no DOCTYPE (`document.compatMode === "BackCompat"`). | |
+| [Logical dimensions](https://www.w3.org/TR/css-logical-1/#dimension-properties) | inline-size, block-size | Same values as width and height | Set the inline and block dimensions in horizontal writing mode. | |
 | | min-width | &lt;length&gt; &#124; &lt;percentage&gt; &#124; auto &#124; available &#124; min-content &#124; max-content &#124; fit-content | Sets the minimum width of an element. | |
 | | max-width | &lt;length&gt; &#124; &lt;percentage&gt; &#124; none &#124; available &#124; min-content &#124; max-content &#124; fit-content | Sets the maximum width of an element. | |
 | | height | &lt;length&gt; &#124; &lt;percentage&gt; &#124; auto &#124; available &#124; min-content &#124; max-content &#124; fit-content | Sets the height of an element. | |
@@ -2926,11 +2927,11 @@ Of the function set in CSS Images L4, only `linear-gradient(...)`, `radial-gradi
 
 ### Logical sizing properties — runtime caveats
 
-The logical-direction sizing properties from CSS Logical Properties 1 are **not** in the parser trie:
+The engine lays out logical dimensions in horizontal writing mode.
 
 | Property | Status |
 |----------|--------|
-| `inline-size`, `block-size` | NOT recognized — use `width`/`height` directly. |
+| `inline-size`, `block-size` | Supported in horizontal writing mode. They share the cascade and resolved values of `width` and `height`, respectively. |
 | `min-inline-size`, `min-block-size`, `max-inline-size`, `max-block-size` | NOT recognized. |
 | `inset-block`, `inset-inline`, `inset-block-start`, `inset-block-end`, `inset-inline-start`, `inset-inline-end` | NOT recognized. **Note:** physical `inset` shorthand IS supported (already documented in the add-on table above). |
 | `padding-block-start`/`-end`, `padding-inline-start`/`-end`, `padding-block`, `padding-inline` | **Recognized** (already in main + add-on tables). |
@@ -2938,7 +2939,7 @@ The logical-direction sizing properties from CSS Logical Properties 1 are **not*
 | `border-block-start`/`-end`, `border-inline-start`/`-end` (incl. `-color`/`-style`/`-width`) | **Recognized**. |
 | `border-start-start-radius`, `border-start-end-radius`, `border-end-start-radius`, `border-end-end-radius` | NOT recognized. Use the four physical radius properties. |
 
-> **Practical guidance:** physical longhands cover the typical needs. The audit-added logical entries are mostly margin/padding/border shorthands; modern `inline-size`/`block-size` and `inset-*-*` longhands are absent.
+> **Practical guidance:** physical longhands cover the typical needs. The audit-added logical entries are mostly margin/padding/border shorthands; logical minimum, maximum, and inset longhands are absent.
 
 ### CSS Text 4 wrapping — partial surface
 
