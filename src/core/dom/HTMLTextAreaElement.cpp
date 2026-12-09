@@ -149,6 +149,7 @@ void HTMLTextAreaElement::reset()
     } else {
         m_value = String::emptyString;
     }
+    setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
     invalidateAutoDirectionality();
 }
 
@@ -187,6 +188,7 @@ void HTMLTextAreaElement::setApiValue(String* value)
     // TODO Reset selection diretion if necessary
     m_value = value;
     m_dirtyValueFlag = true;
+    setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
     invalidateAutoDirectionality();
     setNeedsFrameTreeBuildWithoutSelf();
 }

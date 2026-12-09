@@ -9979,6 +9979,14 @@ bool StyleResolver::checkPseudoClass(Element* element,
         }
         return false;
     }
+    case CSSSelector::PseudoType::PseudoInvalid:
+        result.styleDamageFrom = (StyleDamageSource)(result.styleDamageFrom |
+                                                     StyleDamageFromAttribute);
+        if (element->isHTMLFormElement()) {
+            return element->asHTMLFormElement()->hasInvalidControls();
+        }
+        return element->isHTMLFormControl() &&
+               element->asHTMLFormControl()->suffersFromValueMissing();
     case CSSSelector::PseudoType::PseudoEnabled:
     case CSSSelector::PseudoType::PseudoDisabled: {
         result.styleDamageFrom = (StyleDamageSource)(result.styleDamageFrom |

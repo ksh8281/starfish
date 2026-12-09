@@ -10,7 +10,7 @@ interface HTMLFormElement : HTMLElement {
     [CEReactions] attribute DOMString encoding;
     [CEReactions] attribute DOMString method;
     [CEReactions, Rename=domName] attribute DOMString name;
-    [Unimplemented, CEReactions] attribute boolean noValidate;
+    [CEReactions] attribute boolean noValidate;
     [CEReactions] attribute DOMString target;
 
     [SameObject] readonly attribute HTMLFormControlsCollection elements;
@@ -19,6 +19,7 @@ interface HTMLFormElement : HTMLElement {
     [NotEnumerable] getter (RadioNodeList or Element) (DOMString name);
 
     void submit();
+    [RaisesException] void requestSubmit(optional HTMLElement? submitter = null);
     [CEReactions] void reset();
     [Unimplemented] boolean checkValidity();
     [Unimplemented] boolean reportValidity();

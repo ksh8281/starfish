@@ -161,6 +161,10 @@ StaticStrings::StaticStrings(Starfish* starfish)
     m_step = QualifiedName(AtomicString::createAtomicString(starfish, "step"));
     m_tabindex =
         QualifiedName(AtomicString::createAtomicString(starfish, "tabindex"));
+    m_noValidate =
+        QualifiedName(AtomicString::createAtomicString(starfish, "novalidate"));
+    m_formNoValidate = QualifiedName(
+        AtomicString::createAtomicString(starfish, "formnovalidate"));
     m_formAction =
         QualifiedName(AtomicString::createAtomicString(starfish, "formaction"));
     m_action =
@@ -172,11 +176,11 @@ StaticStrings::StaticStrings(Starfish* starfish)
     m_target =
         QualifiedName(AtomicString::createAtomicString(starfish, "target"));
     m_formEnctype = QualifiedName(
-        AtomicString::createAtomicString(starfish, "formyEnctype"));
+        AtomicString::createAtomicString(starfish, "formenctype"));
     m_formMethod =
-        QualifiedName(AtomicString::createAtomicString(starfish, "formMethod"));
+        QualifiedName(AtomicString::createAtomicString(starfish, "formmethod"));
     m_formTarget =
-        QualifiedName(AtomicString::createAtomicString(starfish, "formTarget"));
+        QualifiedName(AtomicString::createAtomicString(starfish, "formtarget"));
     m_checked =
         QualifiedName(AtomicString::createAtomicString(starfish, "checked"));
     m_checkbox =
@@ -556,6 +560,10 @@ StaticStrings::StaticStrings(Starfish* starfish)
         QualifiedName(AtomicString::createAtomicString(starfish, "closed"));
     m_ontoggle =
         QualifiedName(AtomicString::createAtomicString(starfish, "ontoggle"));
+    m_formdata =
+        QualifiedName(AtomicString::createAtomicString(starfish, "formdata"));
+    m_onformdata =
+        QualifiedName(AtomicString::createAtomicString(starfish, "onformdata"));
     m_onsubmit =
         QualifiedName(AtomicString::createAtomicString(starfish, "onsubmit"));
     m_input =

@@ -180,6 +180,8 @@ void HTMLElement::didAttributeChanged(QualifiedName name, Optional<String*> old,
         setAttributeEventListener(ss->m_resize, value, this);
     } else if (name == ss->m_ontoggle) {
         setAttributeEventListener(ss->m_toggle, value, this);
+    } else if (name == ss->m_onformdata) {
+        setAttributeEventListener(ss->m_formdata, value, this);
     } else if (name == ss->m_onsubmit) {
         setAttributeEventListener(ss->m_submit, value, this);
     } else if (name == ss->m_oninput) {
@@ -587,7 +589,7 @@ DEFINE_EVENT_LISTENER(HTMLElement, change);
 DEFINE_EVENT_LISTENER(HTMLElement, error);
 DEFINE_EVENT_LISTENER(HTMLElement, focus);
 DEFINE_EVENT_LISTENER(HTMLElement, input);
-// DEFINE_EVENT_LISTENER(HTMLElement, invalid);
+DEFINE_EVENT_LISTENER(HTMLElement, invalid);
 DEFINE_EVENT_LISTENER(HTMLElement, keydown);
 DEFINE_EVENT_LISTENER(HTMLElement, keypress);
 DEFINE_EVENT_LISTENER(HTMLElement, keyup);
@@ -604,6 +606,7 @@ DEFINE_EVENT_LISTENER(HTMLElement, progress);
 DEFINE_EVENT_LISTENER(HTMLElement, scroll);
 DEFINE_EVENT_LISTENER(HTMLElement, wheel);
 DEFINE_EVENT_LISTENER(HTMLElement, resize);
+DEFINE_EVENT_LISTENER(HTMLElement, formdata);
 DEFINE_EVENT_LISTENER(HTMLElement, submit);
 DEFINE_EVENT_LISTENER(HTMLElement, toggle);
 DEFINE_EVENT_LISTENER(HTMLElement, touchstart);

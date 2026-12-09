@@ -816,6 +816,8 @@ section are supported.
 |  | attribute | method | Returns method attribute that specifies the HTTP method to use when sending form-data |
 |  | attribute | name | Returns the name of the form. |
 |  | attribute | target | Reflecting the value of the form's target HTML attribute, indicating where to display the results received from submitting the form. |
+|  | method | requestSubmit(submitter) | Requests submission with an optional submit button. A canceled submit event stops navigation. |
+|  | attribute | noValidate | Reflects the form's `novalidate` attribute. Submit buttons and inputs expose the corresponding `formNoValidate` override. |
 |  | attribute | elements | A live HTMLFormControlsCollection of listed controls belonging to this form, excluding image buttons. |
 |  | attribute | length | A long reflecting  the number of controls in the form. |
 | [HTMLFormControlsCollection](https://html.spec.whatwg.org/multipage/common-dom-interfaces.html#htmlformcontrolscollection) | method | namedItem(name) | Returns null for no match, the element for one match, or a live RadioNodeList for multiple matches by ID or name. |
@@ -1507,6 +1509,8 @@ supported.
 | | attribute | ontouchend | Fired when a touch point is removed from the touch surface. |
 | | attribute | ontouchmove | Fired when a touch point is moved along the touch surface. |
 | | attribute | ontouchcancel | Fired when a touch point has been disrupted. |
+| | attribute | onformdata | Fired on the form after its initial entries have been collected. |
+| | attribute | oninvalid | Fired on each control that fails submission validation. |
 | | attribute | onsubmit | Fired at a `<form>` when it is submitted. |
 | | attribute | onpause | Fired when the element has been paused. |
 | | attribute | onplay | Fired when the element is no longer paused. Fired after the play() method has returned, or when the autoplay attribute has caused playback to begin. |
@@ -1516,7 +1520,9 @@ supported.
 | | attribute | onwheel | Receives a bubbling, cancelable wheel event before platform wheel scrolling. |
 | | attribute | onresize | Fired at the Window when the viewport is resized. |
 | | misc | **Multimedia-gated handlers** (only fire when `STARFISH_ENABLE_MULTIMEDIA` is on) | `oncanplay`, `oncanplaythrough`, `ondurationchange`, `onemptied`, `onended`, `onloadeddata`, `onloadedmetadata`, `onpause`, `onplay`, `onplaying`, `onratechange`, `onseeked`, `onseeking`, `onstalled`, `onsuspend`, `ontimeupdate`, `onvolumechange`, `onwaiting`. Without the flag, the handler attribute still parses but the event never fires. |
-| | misc | **Unsupported in LWE** (IDL `[Unimplemented]` — assigning to the handler succeeds, but the event never fires) | `onauxclick`, `oncancel`, `onclose`, `oncontextmenu`, `oncuechange`, `ondblclick`, `ondrag`/`ondragend`/`ondragenter`/`ondragexit`/`ondragleave`/`ondragover`/`ondragstart`/`ondrop`, `oninvalid`, `onloadend`, `onreset`, `onselect`, `onshow`, `onpointerover`/`onpointerenter`/`onpointercancel`/`onpointerout`/`onpointerleave`/`ongotpointercapture`/`onlostpointercapture`/`onpointerrawupdate`. **Drag-and-drop is unsupported on LWE.** |
+| | misc | **Unsupported in LWE** (IDL `[Unimplemented]` — assigning to the handler succeeds, but the event never fires) | `onauxclick`, `oncancel`, `onclose`, `oncontextmenu`, `oncuechange`, `ondblclick`, `ondrag`/`ondragend`/`ondragenter`/`ondragexit`/`ondragleave`/`ondragover`/`ondragstart`/`ondrop`, `onloadend`, `onreset`, `onselect`, `onshow`, `onpointerover`/`onpointerenter`/`onpointercancel`/`onpointerout`/`onpointerleave`/`ongotpointercapture`/`onlostpointercapture`/`onpointerrawupdate`. **Drag-and-drop is unsupported on LWE.** |
+| [SubmitEvent](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#the-submitevent-interface) | interface | SubmitEvent | Its `submitter` identifies the submitting button and is null when the form submits itself through `requestSubmit()`. |
+| [FormDataEvent](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#the-formdataevent-interface) | interface | FormDataEvent | Its `formData` is mutable during entry-list construction for submission or `new FormData(form)`. |
 | [ToggleEvent](https://html.spec.whatwg.org/multipage/interaction.html#the-toggleevent-interface) | interface | ToggleEvent | Window-exposed constructor; readonly `oldState`, `newState`, and shadow-retargeted `source`. Details fires trusted, non-bubbling, non-cancelable toggle events. |
 | | handler | ontoggle | Supported on GlobalEventHandlers; includes the HTML `ontoggle` content attribute. |
 | [InputEvent](https://w3c.github.io/input-events/#interface-InputEvent) | interface | InputEvent | The InputEvent interface represents an event notifying of editable content change. |
@@ -2008,7 +2014,7 @@ This section describes the complete list of supported selectors by LWE.
 
 The following selectors are **parsed without error but do not actually match anything** at style time (the runtime emits `Style.cpp: checkPseudoClass: Unsupported css pseudo-element: <N>`). They should NOT be relied on:
 
-`:focus-visible`, `:focus-within`, `:in-range`, `:out-of-range`, `:indeterminate`, `:invalid`, `:valid`, `:optional`, `:required`, `:read-only`, `:read-write`, `:target-within`. Use `:focus` instead of `:focus-visible`/`:focus-within`; for form-validation states, query the underlying state in JS.
+`:focus-visible`, `:focus-within`, `:in-range`, `:out-of-range`, `:indeterminate`, `:valid`, `:optional`, `:required`, `:read-only`, `:read-write`, `:target-within`. Use `:focus` instead of `:focus-visible`/`:focus-within`; for form-validation states, query the underlying state in JS.
 
 The `::marker` pseudo-element is likewise parsed without error but never styles the list marker; only the pseudo-elements listed in the table above (`::before`, `::after`, `::first-line`, `::first-letter`) actually generate or style boxes.
 
@@ -2577,9 +2583,9 @@ The HTML form-control IDLs in `src/core/dom/HTMLFormElement.idl`, `HTMLInputElem
 
 | Surface | Status |
 |---------|--------|
-| Constraint validation API on every form control (`validity`, `validationMessage`, `willValidate`, `checkValidity()`, `reportValidity()`, `setCustomValidity()`) | **All `[Unimplemented]`.** Reading returns `undefined`; calling the methods raises `TypeError: Callee is not a function object`. There is no working `:invalid` runtime state or `ValidityState` constructor. |
+| Constraint validation API on every form control (`validity`, `validationMessage`, `willValidate`, `checkValidity()`, `reportValidity()`, `setCustomValidity()`) | **All `[Unimplemented]`.** Reading returns `undefined`; calling the methods raises `TypeError: Callee is not a function object`. Submission checks missing required values on inputs, textareas and selects. Other constraints and the `ValidityState` constructor are unimplemented. |
 | `HTMLInputElement` selection API (`select()`, `setSelectionRange()`, `setRangeText()`, `selectionStart/End/Direction`) and `valueAsDate` | All `[Unimplemented]`. Calling throws. `stepUp()`, `stepDown()` and `valueAsNumber` work for `type=range` only (see the HTMLInputElement member table). |
-| `HTMLInputElement` other attrs (`accept`, `alt`, `autocomplete`, `dirName`, `formNoValidate`, `pattern`, `readOnly` (works on textarea, NOT input), `inputMode`, `height`, `width`, `src`, `useMap`, `align`, `indeterminate`, `files`, `list`) | `[Unimplemented]` — `undefined`. |
+| `HTMLInputElement` other attrs (`accept`, `alt`, `autocomplete`, `dirName`, `pattern`, `readOnly` (works on textarea, NOT input), `inputMode`, `height`, `width`, `src`, `useMap`, `align`, `indeterminate`, `files`, `list`) | `[Unimplemented]` — `undefined`. |
 | `HTMLTextAreaElement` selection/wrap (`wrap`, `select()`, `selectionStart/End/Direction`, `setRangeText()`, `setSelectionRange()`, `inputMode`) | `[Unimplemented]`. |
 | `HTMLOptGroupElement.label` | `[Unimplemented]` — `<optgroup label="X">` does not surface `label` via JS. |
 | `HTMLOutputElement.type` | Returns `""` (spec says `"output"`). |
@@ -2769,7 +2775,8 @@ The pseudo-class enum lives in `src/StaticStrings.h:244-308`; the matcher is `St
 |--------|--------|
 | `:hover`, `:active`, `:focus`, `:target`, `:link`, `:any-link`, `:checked`, `:disabled`, `:enabled`, `:placeholder-shown`, `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child`, `:nth-child(...)`, `:nth-last-child(...)`, `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type(...)`, `:nth-last-of-type(...)`, `:scope`, `:lang(...)`, `:dir(ltr|rtl)`, `:defined`, `:host`, `:host(...)`, `:fullscreen` | Implemented. |
 | `:not(...)`, `:is(...)`, `:where(...)` | Implemented over a full complex-selector-list. `:not()` matches when no branch matches and is non-forgiving (an invalid branch drops the whole rule); `:is()`/`:where()` match when any branch does and are forgiving. |
-| **Parses but never matches** (silent — always returns `false`; entry exists in the `STARFISH_ENUM_PSEUDO_SELECTORS` list at `src/StaticStrings.h:244` but no `case` in `checkPseudoClass`) | `:focus-visible`, `:focus-within`, `:required`, `:optional`, `:valid`, `:invalid`, `:in-range`, `:out-of-range`, `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:local-link`, `:target-current`, `:target-within`, `:blank`, `:current`, `:drop`, `:future`, `:past`, `:paused`, `:playing`, `:user-invalid`. |
+| **Parses but never matches** (silent — always returns `false`; entry exists in the `STARFISH_ENUM_PSEUDO_SELECTORS` list at `src/StaticStrings.h:244` but no `case` in `checkPseudoClass`) | `:focus-visible`, `:focus-within`, `:required`, `:optional`, `:valid`, `:in-range`, `:out-of-range`, `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:local-link`, `:target-current`, `:target-within`, `:blank`, `:current`, `:drop`, `:future`, `:past`, `:paused`, `:playing`, `:user-invalid`. |
+| `:invalid` | Matches controls missing required values and their form owner. Other validity constraints are unimplemented. |
 | `:has(...)` | Matches descendants, children and following siblings through relative selectors. Nested `:has()` and pseudo-elements are invalid as direct arguments. |
 | **Hard `SyntaxError`** (entire selector dropped at parse) | `:popover-open`, `:modal`, `:nth-child(An+B of <selector>)`. Forgiving-selector-list rules don't apply — these break the whole stylesheet rule. |
 | `:scope` | Matches `documentElement` even outside `querySelector(...)` calling context (non-spec). |
@@ -4003,7 +4010,7 @@ A final pass of runtime probes (see also [Build-Conditional Surface](#build-cond
 |---|---|---|
 | `Event.prototype.composedPath()` | Implemented (`src/core/dom/Event.idl`) | Returns the event path, honoring closed-tree visibility. |
 | `Event.prototype.composed` (attribute) | Supported (read-only, default `false`) | Useful as a no-op flag for code that copies events; no Shadow-DOM observable effect. |
-| `HTMLFormElement.prototype.requestSubmit()` | Not exposed | Use `form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }))` followed by `form.submit()` if the dispatch wasn't cancelled, or wire your own click handler on a `<button type="submit">`. |
+| `HTMLFormElement.prototype.requestSubmit()` | Supported | Runs submission validation and dispatches a cancelable `SubmitEvent`. See the forms section for supported constraints. |
 | `Node.prototype.getRootNode()` | Supported | Returns the containing `ShadowRoot` inside a shadow tree, or the `Document`; `{composed: true}` returns the shadow-including root. |
 
 **Confirmed working (called out because they're often assumed missing on embedded engines):**

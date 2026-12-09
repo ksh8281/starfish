@@ -40,6 +40,10 @@ public:
     virtual String* domName();
     virtual void setDomName(String* name);
 
+    bool formNoValidate();
+    void setFormNoValidate(bool value);
+    bool suffersFromValueMissing();
+
     String* formEnctype();
     void setFormEnctype(String* enctype);
 
@@ -163,6 +167,15 @@ public:
     void setTarget(String* target);
 
     void submit();
+    void requestSubmit(Optional<HTMLElement*> submitter = {});
+    void validateSubmitter(ExecutionContext* context, HTMLElement* submitter);
+    bool noValidate();
+    void setNoValidate(bool value);
+    bool hasInvalidControls();
+    bool isConstructingEntryList() const
+    {
+        return m_constructingEntryList;
+    }
 
     void reset() override;
 
@@ -174,7 +187,7 @@ public:
     Optional<RadioNodeListOrElement> defaultNamedGetter(String* name);
 
     // Other methods
-    void submitFrom(HTMLFormControl* submitter);
+    void submitFrom(Optional<HTMLElement*> submitter);
 
     virtual bool isListedElement() override
     {
@@ -190,6 +203,7 @@ public:
         Optional<HTMLElement*> submitter);
 
 private:
+    bool validateForSubmission();
     void submit(Optional<HTMLElement*> submitter);
     void submitData(ResourceURL* url, GCVector<FormDataSetItem*>* formDataSet,
                     EncodeType encodeType, String* method, String* target);
@@ -210,6 +224,7 @@ private:
     size_t m_plannedNavigationTaskId;
     bool m_isLockedForReset;
     bool m_firingSubmissionEvents{ false };
+    bool m_constructingEntryList{ false };
 };
 } // namespace Starfish
 

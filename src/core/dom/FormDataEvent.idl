@@ -1,0 +1,10 @@
+// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#the-formdataevent-interface
+[Constructor(DOMString type, FormDataEventInit eventInitDict),
+ ConstructorCallWith=ExecutionContext, Exposed=Window]
+interface FormDataEvent : Event {
+    readonly attribute FormData formData;
+};
+
+dictionary FormDataEventInit : EventInit {
+    required FormData formData;
+};

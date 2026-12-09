@@ -29,7 +29,7 @@ interface GlobalEventHandlers {
   attribute EventHandler onerror;
   attribute EventHandler onfocus;
   attribute EventHandler oninput;
-  [Unimplemented] attribute EventHandler oninvalid;
+  attribute EventHandler oninvalid;
   attribute EventHandler onkeydown;
   attribute EventHandler onkeypress;
   attribute EventHandler onkeyup;
@@ -59,6 +59,7 @@ interface GlobalEventHandlers {
   [Unimplemented] attribute EventHandler onselect;
   [Unimplemented] attribute EventHandler onshow;
   [STARFISH_ENABLE_MULTIMEDIA] attribute EventHandler onstalled;
+  attribute EventHandler onformdata;
   attribute EventHandler onsubmit;
   [STARFISH_ENABLE_MULTIMEDIA] attribute EventHandler onsuspend;
   [STARFISH_ENABLE_MULTIMEDIA] attribute EventHandler ontimeupdate;

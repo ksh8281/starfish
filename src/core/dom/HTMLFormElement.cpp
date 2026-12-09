@@ -21,6 +21,8 @@
 #include "Starfish.h"
 
 #include "core/dom/HTMLFormElement.h"
+#include "core/dom/SubmitEvent.h"
+#include "core/dom/FormDataEvent.h"
 #include "core/dom/RadioNodeList.h"
 
 #include "core/dom/Document.h"
@@ -648,18 +650,151 @@ void HTMLFormControl::fireEvent(QualifiedName& eventType, bool bubbles,
     EventTarget::dispatchEventByUA(this, e);
 }
 
-void HTMLFormElement::submitFrom(HTMLFormControl* submitter)
+bool HTMLFormElement::noValidate()
 {
-    if (m_firingSubmissionEvents) {
+    return hasAttribute(starfish()->staticStrings()->m_noValidate) != SIZE_MAX;
+}
+
+void HTMLFormElement::setNoValidate(bool value)
+{
+    const auto& name = starfish()->staticStrings()->m_noValidate;
+    if (value) {
+        setAttribute(name, String::emptyString);
+    } else {
+        removeAttribute(name);
+    }
+}
+
+bool HTMLFormControl::formNoValidate()
+{
+    return hasAttribute(starfish()->staticStrings()->m_formNoValidate) !=
+           SIZE_MAX;
+}
+
+void HTMLFormControl::setFormNoValidate(bool value)
+{
+    const auto& name = starfish()->staticStrings()->m_formNoValidate;
+    if (value) {
+        setAttribute(name, String::emptyString);
+    } else {
+        removeAttribute(name);
+    }
+}
+
+bool HTMLFormControl::suffersFromValueMissing()
+{
+    if (!(isHTMLInputElement() || isHTMLTextAreaElement() ||
+          isHTMLSelectElement()) ||
+        isDisabledFormControl()) {
+        return false;
+    }
+    for (Optional<Element*> node = parentElement(); node;
+         node = node->parentElement()) {
+        if (node->localName()->equals(
+                starfish()->staticStrings()->m_datalistTagName.localName()) &&
+            node->isHTMLElement()) {
+            return false;
+        }
+    }
+    if (isHTMLInputElement()) {
+        return asHTMLInputElement()->isMissingRequiredValue();
+    }
+    if (!required()) {
+        return false;
+    }
+    if (isHTMLTextAreaElement()) {
+        return hasAttribute(starfish()->staticStrings()->m_readonly) ==
+                   SIZE_MAX &&
+               m_value->isEmpty();
+    }
+    auto* select = asHTMLSelectElement();
+    int index = select->selectedIndex();
+    if (index < 0) {
+        return true;
+    }
+    // Only the first option can be a single-line select's placeholder.
+    auto* option = select->item(index);
+    return !multiple() && select->displaySize() == 1 && index == 0 &&
+           option->parentElement() == this && option->value()->isEmpty();
+}
+
+static bool isInvalidFormControl(Element* element)
+{
+    return element->isHTMLFormControl() &&
+           element->asHTMLFormControl()->suffersFromValueMissing();
+}
+
+bool HTMLFormElement::hasInvalidControls()
+{
+    return elements()->getNodeListImpl().findFormItem(isInvalidFormControl);
+}
+
+bool HTMLFormElement::validateForSubmission()
+{
+    // Snapshot the invalid controls before firing events: a handler can
+    // re-associate a control or remove it from the live elements collection.
+    GCVector<HTMLFormControl*> invalid;
+    elements()->getNodeListImpl().findFormItem([&invalid](Element* element) {
+        if (isInvalidFormControl(element)) {
+            invalid.push_back(element->asHTMLFormControl());
+        }
+        return false;
+    });
+    for (auto* control : invalid) {
+        control->dispatchEventByUA(
+            new Event(executionContext(),
+                      starfish()->staticStrings()->m_invalid.localName(),
+                      EventInit(false, true)));
+    }
+    return invalid.empty();
+}
+
+void HTMLFormElement::validateSubmitter(ExecutionContext* executionContext,
+                                        HTMLElement* element)
+{
+    if (!(element->isHTMLButtonElement() || element->isHTMLInputElement()) ||
+        !(element->asHTMLFormControl()->type()->equals("submit") ||
+          (element->isHTMLInputElement() &&
+           element->asHTMLFormControl()->type()->equals("image")))) {
+        throw new DOMException(executionContext, DOMException::SCRIPT_TYPE_ERR,
+                               "The submitter must be a submit button.");
+    }
+    if (element->asHTMLFormControl()->form() != this) {
+        throw new DOMException(executionContext, DOMException::NOT_FOUND_ERR,
+                               "The submitter does not belong to this form.");
+    }
+}
+
+void HTMLFormElement::requestSubmit(Optional<HTMLElement*> submitter)
+{
+    if (submitter) {
+        validateSubmitter(executionContext(), submitter.value());
+    }
+    submitFrom(submitter);
+}
+
+void HTMLFormElement::submitFrom(Optional<HTMLElement*> submitter)
+{
+    if (!isConnected() || !document()->isFullyActive() ||
+        m_firingSubmissionEvents || m_constructingEntryList) {
         return;
     }
     m_firingSubmissionEvents = true;
-    auto* event = new Event(executionContext(),
-                            starfish()->staticStrings()->m_submit.localName(),
-                            EventInit(true, true));
-    bool shouldSubmit = dispatchEventByUA(event);
+    bool shouldSubmit = false;
+    if (noValidate() ||
+        (submitter &&
+         submitter.value()->asHTMLFormControl()->formNoValidate()) ||
+        validateForSubmission()) {
+        SubmitEventInit init;
+        init.setBubbles(true);
+        init.setCancelable(true);
+        init.setSubmitter(submitter);
+        shouldSubmit = dispatchEventByUA(new SubmitEvent(
+            executionContext(),
+            starfish()->staticStrings()->m_submit.localName(), init));
+    }
     m_firingSubmissionEvents = false;
-    if (shouldSubmit && isConnected()) {
+    if (shouldSubmit && isConnected() && document()->isFullyActive()) {
         submit(submitter);
     }
 }
@@ -695,7 +830,14 @@ void HTMLFormElement::reset()
 // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#concept-form-submit
 void HTMLFormElement::submit(Optional<HTMLElement*> submitter)
 {
-    GCVector<FormDataSetItem*>* formDataSet = createFormDataSet(submitter);
+    if (!isConnected() || !document()->isFullyActive() ||
+        m_constructingEntryList) {
+        return;
+    }
+    auto* formDataSet = createFormDataSet(submitter);
+    if (!isConnected() || !document()->isFullyActive()) {
+        return;
+    }
     auto* names = starfish()->staticStrings();
     String* formAction = getAttributeOrEmpty(names->m_action);
     Optional<HTMLFormControl*> inputNode;
@@ -938,6 +1080,7 @@ Optional<RadioNodeListOrElement> HTMLFormElement::defaultNamedGetter(
 GCVector<FormDataSetItem*>* HTMLFormElement::createFormDataSet(
     Optional<HTMLElement*> submitter)
 {
+    m_constructingEntryList = true;
     GCVector<FormDataSetItem*>* formDataSet =
         new (GC) GCVector<FormDataSetItem*>();
 
@@ -1045,7 +1188,19 @@ GCVector<FormDataSetItem*>* HTMLFormElement::createFormDataSet(
         }
     }
 
-    return formDataSet;
+    // The listener sees a mutable FormData. Later changes to that object
+    // must not affect the submitted entry list or a FormData(form) result.
+    auto* type = starfish()->staticStrings()->m_formdata.localName();
+    if (!hasListenerForTypeOnPath(type)) {
+        m_constructingEntryList = false;
+        return formDataSet;
+    }
+    FormDataEventInit init;
+    init.setBubbles(true);
+    init.setFormData(new FormData(executionContext(), *formDataSet));
+    dispatchEventByUA(new FormDataEvent(executionContext(), type, init));
+    m_constructingEntryList = false;
+    return new (GC) GCVector<FormDataSetItem*>(*formDataSet);
 }
 
 bool HTMLFormElement::isFormAssociatedElement(Node* node)

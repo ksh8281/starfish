@@ -3141,6 +3141,7 @@ DEFINE_EVENT_LISTENER(Document, pointerup);
 DEFINE_EVENT_LISTENER(Document, pointermove);
 DEFINE_EVENT_LISTENER(Document, progress);
 DEFINE_EVENT_LISTENER(Document, resize);
+DEFINE_EVENT_LISTENER(Document, formdata);
 DEFINE_EVENT_LISTENER(Document, submit);
 DEFINE_EVENT_LISTENER(Document, toggle);
 DEFINE_EVENT_LISTENER(Document, readystatechange);

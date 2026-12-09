@@ -59,6 +59,16 @@ http://web-platform.test:8000/encoding/bom-handling.html
 http://web-platform.test:8000/encoding/remove-only-one-bom.html
 http://web-platform.test:8000/html/syntax/serializing-html-fragments/initial-linefeed-pre.html
 http://web-platform.test:8000/html/semantics/forms/form-submission-0/url-encoded.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/SubmitEvent.window.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-double-submit-requestsubmit.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/FormDataEvent.window.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/request-submit-activation.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-submission-algorithm.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/semantics/forms/form-submission-0/constructing-form-data-set.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-double-submit.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-double-submit-preventdefault.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-double-submit-input-type-change.html
+http://web-platform.test:8000/html/semantics/forms/form-submission-0/form-double-submit-default-action.html
 http://web-platform.test:8000/html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html
 http://web-platform.test:8000/html/semantics/text-level-semantics/the-a-element/a.text-getter-01.html
 http://web-platform.test:8000/html/semantics/text-level-semantics/historical.html
@@ -230,6 +240,7 @@ http://web-platform.test:8000/html/semantics/forms/the-input-element/input-type-
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-labels.html
 http://web-platform.test:8000/html/semantics/forms/the-input-element/input-height.html
 http://web-platform.test:8000/html/semantics/forms/the-form-element/form-length.html
+http://web-platform.test:8000/html/semantics/forms/the-form-element/form-requestsubmit.html
 http://web-platform.test:8000/html/semantics/forms/the-form-element/form-elements-filter.html
 http://web-platform.test:8000/html/semantics/forms/the-form-element/form-elements-sameobject.html
 http://web-platform.test:8000/html/semantics/forms/the-form-element/form-elements-nameditem-02.html

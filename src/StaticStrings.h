@@ -391,6 +391,8 @@ public:
     QualifiedName m_minlength;
     QualifiedName m_step;
     QualifiedName m_tabindex;
+    QualifiedName m_noValidate;
+    QualifiedName m_formNoValidate;
     QualifiedName m_formAction;
     QualifiedName m_action;
     QualifiedName m_enctype;
@@ -661,6 +663,8 @@ public:
     QualifiedName m_onload;
     QualifiedName m_submit;
     QualifiedName m_onsubmit;
+    QualifiedName m_formdata;
+    QualifiedName m_onformdata;
     QualifiedName m_toggle;
     // ToggleEvent state string; core DOM, not multimedia-gated.
     QualifiedName m_closed;

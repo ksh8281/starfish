@@ -120,7 +120,7 @@ public:
     // DECLARE_EVENT_LISTENER(dragstart);
     // DECLARE_EVENT_LISTENER(drop);
     DECLARE_EVENT_LISTENER(input);
-    // DECLARE_EVENT_LISTENER(invalid);
+    DECLARE_EVENT_LISTENER(invalid);
     DECLARE_EVENT_LISTENER(keydown);
     DECLARE_EVENT_LISTENER(keypress);
     DECLARE_EVENT_LISTENER(keyup);
@@ -139,6 +139,7 @@ public:
     DECLARE_EVENT_LISTENER(scroll);
     // DECLARE_EVENT_LISTENER(select);
     // DECLARE_EVENT_LISTENER(show);
+    DECLARE_EVENT_LISTENER(formdata);
     DECLARE_EVENT_LISTENER(submit);
     DECLARE_EVENT_LISTENER(toggle);
     DECLARE_EVENT_LISTENER(touchstart);

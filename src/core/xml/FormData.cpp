@@ -212,21 +212,12 @@ FormData::FormData(ExecutionContext* executionContext,
         return;
     }
     if (submitter) {
-        auto* element = submitter.value();
-        if (!(element->isHTMLButtonElement() ||
-              element->isHTMLInputElement()) ||
-            !(element->asHTMLFormControl()->type()->equals("submit") ||
-              (element->isHTMLInputElement() &&
-               element->asHTMLFormControl()->type()->equals("image")))) {
-            throw new DOMException(executionContext,
-                                   DOMException::SCRIPT_TYPE_ERR,
-                                   "The submitter must be a submit button.");
-        }
-        if (element->asHTMLFormControl()->form() != form.value()) {
-            throw new DOMException(
-                executionContext, DOMException::NOT_FOUND_ERR,
-                "The submitter does not belong to this form.");
-        }
+        form.value()->validateSubmitter(executionContext, submitter.value());
+    }
+    if (form.value()->isConstructingEntryList()) {
+        throw new DOMException(executionContext,
+                               DOMException::INVALID_STATE_ERR,
+                               "The form entry list is being constructed.");
     }
     m_list = form.value()->createFormDataSet(submitter);
 }

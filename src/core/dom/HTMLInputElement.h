@@ -50,6 +50,7 @@ public:
     // 4.10 Interface Input
     String* type() override;
     bool checked();
+    bool isMissingRequiredValue();
     void setChecked(bool checked);
     bool defaultChecked();
     void setDefaultChecked(bool checked);

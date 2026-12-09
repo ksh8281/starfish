@@ -15,7 +15,7 @@ interface HTMLInputElement : HTMLElement {
     [CEReactions] attribute USVString formAction;
     [CEReactions] attribute DOMString formEnctype;
     [CEReactions] attribute DOMString formMethod;
-    [Unimplemented, CEReactions] attribute boolean formNoValidate;
+    [CEReactions] attribute boolean formNoValidate;
     [CEReactions] attribute DOMString formTarget;
     [Unimplemented, CEReactions] attribute unsigned long height;
     [Unimplemented] attribute boolean indeterminate;

@@ -8,7 +8,7 @@ interface HTMLButtonElement : HTMLElement {
     [CEReactions] attribute USVString formAction;
     [CEReactions] attribute DOMString formEnctype;
     [CEReactions] attribute DOMString formMethod;
-    [Unimplemented, CEReactions] attribute boolean formNoValidate;
+    [CEReactions] attribute boolean formNoValidate;
     [CEReactions] attribute DOMString formTarget;
     [CEReactions, Rename=domName] attribute DOMString name;
     [CEReactions] attribute DOMString type;

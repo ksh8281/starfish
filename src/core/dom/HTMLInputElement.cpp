@@ -310,7 +310,10 @@ void HTMLInputElement::setValue(String* val)
                                    DOMException::INVALID_STATE_ERR,
                                    "A file input's value can only be cleared.");
         }
-        m_selectedFiles = NullOption;
+        if (m_selectedFiles) {
+            m_selectedFiles = NullOption;
+            setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
+        }
         return;
     case InputValueMode::Value:
         break;
@@ -639,6 +642,33 @@ Optional<HTMLInputElement*> HTMLInputElement::getCurrentCheckedRadioButton()
         [](HTMLInputElement* input) { return input->checked(); });
 }
 
+bool HTMLInputElement::isMissingRequiredValue()
+{
+    auto* state = type();
+    if (state->equals("radio")) {
+        if (checked() ||
+            (!required() && !findRadioInGroup([](HTMLInputElement* radio) {
+                return radio->required();
+            }))) {
+            return false;
+        }
+        return !getCurrentCheckedRadioButton();
+    }
+    if (!required()) {
+        return false;
+    }
+    if (state->equals("checkbox")) {
+        return !checked();
+    }
+    if (state->equals("file")) {
+        return !m_selectedFiles || !m_selectedFiles.value()->length();
+    }
+    return inputValueMode(state) == InputValueMode::Value &&
+           !state->equals("range") && !state->equals("color") &&
+           hasAttribute(starfish()->staticStrings()->m_readonly) == SIZE_MAX &&
+           value()->isEmpty();
+}
+
 bool HTMLInputElement::isInSameRadioButtonGroup(HTMLInputElement* other)
 {
     auto* name = domName();
@@ -684,6 +714,7 @@ void HTMLInputElement::setFiles(Optional<FileList*> files)
 {
     if (files && type()->equals("file")) {
         m_selectedFiles = files;
+        setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
     }
 }
 
@@ -703,6 +734,7 @@ void HTMLInputElement::reset()
     m_dirtyValueFlag = m_dirtyCheckness = false;
 
     m_value = defaultValue();
+    setNeedsStyleRecalc(StyleChangeReason::AttributeChange);
     updateCheckedness(defaultChecked());
     sanitizeValue();
     invalidateAutoDirectionality();

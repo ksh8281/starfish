@@ -110,7 +110,9 @@ static bool containsRelationalSelector(const CSSSelectorList& list)
             continue;
         }
         auto* pseudo = selector->asCSSPseudoSelector();
-        if (pseudo->pseudoType() == CSSSelector::PseudoHas) {
+        // A form's :invalid state can depend on a control outside its subtree.
+        if (pseudo->pseudoType() == CSSSelector::PseudoHas ||
+            pseudo->pseudoType() == CSSSelector::PseudoInvalid) {
             return true;
         }
         for (auto* argument : pseudo->selectorArguments()) {

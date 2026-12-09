@@ -71,6 +71,13 @@ public:
              Optional<HTMLFormElement*> form = {},
              Optional<HTMLElement*> submitter = {});
 
+    FormData(ExecutionContext* context, GCVector<FormDataSetItem*>& entries)
+        : ScriptWrappable(this)
+        , m_executionContext(context)
+        , m_list(&entries)
+    {
+    }
+
     DECLARE_SCRIPT_BINDING_REQUIRED_FUNCTIONS(FormData)
 
     const GCVector<FormDataSetItem*>& entries() const

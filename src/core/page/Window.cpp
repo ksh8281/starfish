@@ -1169,6 +1169,7 @@ DEFINE_EVENT_LISTENER(Window, mouseleave);
 DEFINE_EVENT_LISTENER(Window, mouseup);
 DEFINE_EVENT_LISTENER(Window, progress);
 DEFINE_EVENT_LISTENER(Window, resize);
+DEFINE_EVENT_LISTENER(Window, formdata);
 DEFINE_EVENT_LISTENER(Window, submit);
 DEFINE_EVENT_LISTENER(Window, toggle);
 DEFINE_EVENT_LISTENER(Window, securitypolicyviolation);
