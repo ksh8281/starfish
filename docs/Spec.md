@@ -197,7 +197,7 @@ The HTML parser and DOM expose the following tags as well; they were missing fro
 |  [param](https://www.w3.org/TR/html5/embedded-content-0.html#the-param-element) | name, value | &lt;string&gt; | Companion to `<object>`. |
 |  [form](https://www.w3.org/TR/html5/forms.html#the-form-element) | action | &lt;URL&gt; |  |
 |  | method | get &#124; post |  |
-|  [input](https://www.w3.org/TR/html5/forms.html#the-input-element) | type | text &#124; password &#124; checkbox &#124; radio &#124; submit &#124; reset &#124; button &#124; hidden &#124; file &#124; number &#124; range &#124; email &#124; url &#124; date &#124; time | The exact set of types depends on platform input widget support; layout falls back to text for unsupported types. `range` renders a slider with spec value sanitization and is operable: a pointer click or drag moves the thumb (`input` while dragging, `change` on release), and with focus Arrow keys step by `step`, PageUp/PageDown by a tenth of the range, Home/End to the ends (`input` and `change` per key). Tick marks (`list`) are not rendered. |
+|  [input](https://www.w3.org/TR/html5/forms.html#the-input-element) | type | text &#124; password &#124; checkbox &#124; radio &#124; submit &#124; image &#124; reset &#124; button &#124; hidden &#124; file &#124; number &#124; range &#124; email &#124; url &#124; date &#124; time | The exact set of types depends on platform input widget support; layout falls back to text for unsupported types. `range` renders a slider with spec value sanitization and is operable: a pointer click or drag moves the thumb (`input` while dragging, `change` on release), and with focus Arrow keys step by `step`, PageUp/PageDown by a tenth of the range, Home/End to the ends (`input` and `change` per key). Tick marks (`list`) are not rendered. An image submit button displays its `src` image and contributes its selected coordinates to the form. |
 |  | name, value, placeholder | &lt;string&gt; |  |
 |  | disabled, readonly, checked, required | boolean attribute |  |
 |  [button](https://www.w3.org/TR/html5/forms.html#the-button-element) | type | submit &#124; reset &#124; button |  |
@@ -699,8 +699,8 @@ section are supported.
 |  | method | scrollTo(x, y) / scrollTo(ScrollToOptions) | Same as `scroll`. |
 |  | method | scrollBy(x, y) / scrollBy(ScrollToOptions) | Scrolls the element's scrolling box by the given delta. |
 | [EventTarget](https://dom.spec.whatwg.org/#interface-eventtarget) | interface | EventTarget | Represents the target to which an event is dispatched when something has occurred. |
-| | method | void addEventListener(DOMString type, EventListener? callback, optional boolean capture=false) | Adds the specified EventListener-compatible object to the list of event listeners for the specified event type on the EventTarget on which it's called. (NOTE: The lightweight web engine only supports boolean type for third argument) |
-| | method | void removeEventListener(DOMString type, EventListener? callback, optional boolean captures=false) | Removes from the EventTarget an event listener previously registered with EventTarget.addEventListener(). (NOTE: The lightweight web engine only supports boolean type for third argument) |
+| | method | addEventListener(type, callback, options) | Accepts a capture boolean or the options `capture`, `once`, `passive`, and `signal`. A one-shot listener is removed before invocation. A passive listener cannot cancel the event. Aborting the signal removes the listener synchronously. |
+| | method | removeEventListener(type, callback, options) | Matches the event type, callback, and capture flag. Accepts a boolean or a dictionary with `capture`. |
 | | method | boolean dispatchEvent(Event event) | Dispatches an Event at the specified EventTarget, invoking the affected EventListeners in the appropriate order. |
 | [ElementCSSInlineStyle](https://drafts.csswg.org/cssom/#elementcssinlinestyle) | interface | ElementCSSInlineStyle | The ElementCSSInlineStyle interface provides access to inline style properties of an element. |
 |  | attribute | style | Return a live CSS declaration block. |
@@ -811,7 +811,7 @@ section are supported.
 |  | attribute | size | This attribute sets the size of the font. |
 | [HTMLFormElement](https://html.spec.whatwg.org/#forms) | interface | HTMLFormElement | The HTMLFormElement interface provides methods to create and modify form elements. |
 |  | attribute | action | Returns action attribute that specifies where to send the form-data when a form is submitted. |
-|  | attribute | enctype | Returns enctype attribute that specifies how the form-data should be encoded when submitting it to the server. |
+|  | attribute | enctype | Reflects the submission encoding. Native POST forms support URL-encoded fields and multipart fields and files. |
 |  | attribute | encoding | Reflect the enctype content attribute. |
 |  | attribute | method | Returns method attribute that specifies the HTTP method to use when sending form-data |
 |  | attribute | name | Returns the name of the form. |
@@ -838,6 +838,7 @@ section are supported.
 |  | attribute | name | Represents the name of the element. |
 |  | method | Promise<undefined> decode() | Resolves once the current image has loaded, after its `load` event; rejects with an "EncodingError" DOMException when there is no image or it fails to load, when the src or crossorigin changes or the element is adopted into another document (`adoptNode()` or insertion) before `decode()` has seen the image loaded, or when the document is not fully active. Nothing is decoded ahead of time. |
 | [HTMLInputElement](https://html.spec.whatwg.org/multipage/input.html#the-input-element) | interface | HTMLInputElement | The input element represents a typed data field, usually with a form control to allow the user to edit the data. |
+|  | attribute | dirName | Reflects the name of the direction entry submitted with a supporting input. |
 |  | attribute | autofocus | Returns / Sets the element's autofocus attribute, which specifies that a form control should have input focus when the page loads. |
 |  | attribute | defaultChecked | Returns / Sets the default state of a radio button or checkbox as originally specified in HTML that created this object. |
 |  | attribute | checked | Returns / Sets the current state of the element when type is checkbox or radio. |
@@ -1126,7 +1127,7 @@ section are supported.
 |  | attribute | port1 | Returns the first MessagePort object. |
 |  | attribute | port2 | Returns the second MessagePort object. |
 | [MessagePort](https://html.spec.whatwg.org/multipage/web-messaging.html#messageport) | interface | MessagePort | Each channel has two message ports. Data sent through one port is received by the other port, and vice versa. |
-|  | method | postMessage | Posts a message through the channel. |
+|  | method | postMessage(message, transfer), postMessage(message, options) | Posts a message through the channel. Accepts a transfer list directly or as the `transfer` member of an options dictionary. |
 |  | method | start | Begins dispatching messages received on the port. |
 |  | method | close | Disconnects the port, so that it is no longer active. |
 |  | attribute | onmessage | Fired at an object when it receives a message. |
@@ -1368,13 +1369,13 @@ section are supported.
 |  | attribute | localStorage | Returns the `Storage` object for the origin's persistent storage area. |
 |  | attribute | sessionStorage | Returns the `Storage` object for the origin's session storage area (cleared when the browsing context is destroyed). |
 |  | attribute | navigator | Return an instance of the Navigator interface, which represents the identity and state of the user agent (the client), and allows Web pages to register themselves as potential protocol and content handlers |
-|  | attribute | frames | Return Window object's browsing context's WindowProxy object. |
+|  | attribute | frames | Returns the window's WindowProxy. Named access returns the first matching child window when it is same-origin or its target name matches the embedding iframe's name attribute. See [WHATWG HTML issue 12663](https://github.com/whatwg/html/issues/12663) for the cross-origin name lookup discussion. |
 |  | attribute | length | Return the number of document-tree child browsing contexts of this Window object. |
 |  | attribute | self | Returns window. (Per HTML spec equivalent to `window` and `frames`.) |
 |  | attribute | customElements | Returns the [CustomElementRegistry](https://html.spec.whatwg.org/multipage/custom-elements.html#customelementregistry) for this Window. `define()`, `get()`, `getName()`, `whenDefined()`, and `upgrade()` are implemented, including `[CEReactions]` and the `extends` definition option. |
 |  | method | void alert(optional DOMString message = "") | Displays a modal dialog with the given message. LWE prints the message via TTS instead of opening a real dialog. |
 |  | method | void focus() / void blur() | Callable but a no-op (logs `Unsupported Window function: focus/blur`). |
-|  | method | postMessage(message, targetOrigin, transfer) | Posts a message to the given window. |
+|  | method | postMessage(message, targetOrigin, transfer), postMessage(message, options) | Posts a message to the window. The optional dictionary accepts `transfer` and `targetOrigin`. Omitting the origin restricts delivery to the sender’s origin. |
 |  | misc | **Unsupported in LWE** (`[Unimplemented]` in `Window.idl`) | `close`, `closed`, `stop`, `open(url, target, features)`, `opener`, `confirm`, `prompt`, `print`, `status`, `applicationCache`, `external`, `locationbar`/`menubar`/`personalbar`/`scrollbars`/`statusbar`/`toolbar` (BarProp), `captureEvents`/`releaseEvents`, `moveTo`/`moveBy`/`resizeTo`/`resizeBy`, `outerWidth`/`outerHeight`, `screenX`/`screenY`. `getSelection`, `requestIdleCallback`/`cancelIdleCallback`, `screenLeft`/`screenTop` are not in IDL at all. |
 | [Window](https://www.w3.org/TR/cssom-view-1/#extensions-to-the-window-interface) | enum | ScrollBehavior | "auto", "instant", "smooth" |
 |  | attribute | innerWidth | Return the viewport width including the size of a rendered scroll bar (if any), or zero if there is no viewport.  |
@@ -1400,7 +1401,8 @@ section are supported.
 |  | method | DOMString btoa(DOMString data) | Returns the base64 encoding of `data`. |
 |  | method | DOMString atob(DOMString data) | Decodes a base64 string. Throws `InvalidCharacterError` on invalid input. |
 |  | method | undefined queueMicrotask(VoidFunction callback) | Queues `callback` to run as a microtask. |
-|  | method | any structuredClone(any value, optional StructuredSerializeOptions options) | Deep-clones `value` using the structured-clone algorithm. `DataView` is cloned. `File`, `ImageData`, `DOMMatrix`, `DOMMatrixReadOnly` and `ImageBitmap` cannot be serialized yet and throw `DataCloneError`; an `ImageBitmap` cannot be transferred either. |
+| Window and workers | attribute | boolean crossOriginIsolated | Returns false in the supported non-isolated agent clusters. |
+|  | method | any structuredClone(any value, optional StructuredSerializeOptions options) | Deep-clones `value` using the structured-clone algorithm. Primitive and boxed BigInts retain their exact value. Strings and property names preserve all UTF-16 code units. Symbols and boxed Symbols throw `DataCloneError`. Clones `DataView`, `RegExp`, and canvas `ImageData` with its 8-bit RGBA pixel array. References to a pixel array or its backing `ArrayBuffer` retain their identity within the clone. A cloned regular expression preserves its pattern and flags and starts with `lastIndex` set to zero. Clones sparse arrays including enumerable named properties, native errors including their cause, files and file lists, and origin-clean image bitmaps. Resizable buffers and their views retain maximum length and length tracking. Shared memory requires an isolated agent cluster and throws `DataCloneError` in the supported non-isolated contexts. `DOMMatrix` and `DOMMatrixReadOnly` remain unsupported by structured cloning. |
 |  | misc | `origin` is in IDL with `[Unimplemented]` and returns `undefined`. Timers (`setTimeout`/`setInterval`/`clearTimeout`/`clearInterval`) are listed under `WindowTimers` and reach through this mixin. |  |
 |  | method | Promise<ImageBitmap> createImageBitmap(ImageBitmapSource image, optional ImageBitmapOptions options) | Creates a bitmap from a given source, optionally cropped to contain only a portion of that source |
 |  | method | Promise<ImageBitmap> createImageBitmap(ImageBitmapSource image, long sx, long sy, long sw, long sh, optional ImageBitmapOptions options) | Creates a bitmap from a given source, optionally cropped to contain only a portion of that source |
@@ -1457,6 +1459,7 @@ supported.
 | | attribute | bubbles | Returns true or false depending on how event was initialized. True if event goes through its target attribute value’s ancestors in reverse tree order, and false otherwise. |
 | | attribute | cancelable | Returns true or false depending on how event was initialized. Its return value does not always carry meaning, but true can indicate that part of the operation during which event was dispatched, can be canceled by invoking the preventDefault() method. |
 | | attribute | currentTarget | Returns the object whose event listener’s callback is currently being invoked. |
+| | attribute | returnValue | Returns false when the event is canceled. Setting it to false invokes the same cancellation rules as preventDefault(). |
 | | attribute | defaultPrevented | Returns true if preventDefault() was invoked successfully to indicate cancellation, and false otherwise. |
 | | attribute | eventPhase | Returns the event’s phase, which is one of NONE, CAPTURING_PHASE, AT_TARGET, and BUBBLING_PHASE. |
 | | attribute | target | Returns the object to which event is dispatched. |
@@ -1602,14 +1605,16 @@ supported.
 | [PromiseRejectionEventInit](https://html.spec.whatwg.org/multipage/webappapis.html#the-promiserejectionevent-interface) | dictionary | PromiseRejectionEventInit | Dictionary that is used to create PromiseRejectionEvent. |
 | | attribute | promise | Required. The Promise that was rejected. |
 | | attribute | reason | The reason the Promise was rejected. |
+| [StorageEvent](https://html.spec.whatwg.org/multipage/webstorage.html#the-storageevent-interface) | interface | StorageEvent | Carries the changed key, old and new values, source document URL, and the receiving window's storage area. Supports the constructor and legacy `initStorageEvent()`. |
 | [WindowEventHandlers](https://html.spec.whatwg.org/multipage/webappapis.html#windoweventhandlers) | partial<br>interface | WindowEventHandlers | WindowEventHandlers are the event handlers common to several interfaces like Window, or HTMLBodyElement and  HTMLFrameSetElement. Each of these interfaces can implement additional specific event handlers. |
 | | attribute | onmessage | Fired at an object when it receives a message. |
 | | attribute | onmessageerror | Fired at an object when it receives a message that cannot be deserialized. |
+| | attribute | onstorage | Receives a `StorageEvent` when another same-origin window changes the shared storage area. Session storage is scoped to the same top-level browsing context. |
 | | attribute | onhashchange | Fired at the `Window` when the fragment identifier of the URL changes. (Gated by `STARFISH_WEBWORKER_NOT_HOST` — only on the host page, not in workers.) |
 | | attribute | onrejectionhandled | Fired when a rejected JavaScript Promise is handled. |
 | | attribute | onunhandledrejection | Fired when a JavaScript Promise is rejected without a handler. |
 | | attribute | onunload | Fired at the Window object when the page is going away. |
-| | misc | **Unsupported in LWE** (`[Unimplemented]` — never fire) | `onafterprint`, `onbeforeprint`, `onbeforeunload`, `onlanguagechange`, `onoffline`, `ononline`, `onpagehide`, `onpageshow`, `onpopstate`, `onstorage`. |
+| | misc | **Unsupported in LWE** (`[Unimplemented]` — never fire) | `onafterprint`, `onbeforeprint`, `onbeforeunload`, `onlanguagechange`, `onoffline`, `ononline`, `onpagehide`, `onpageshow`, `onpopstate`. |
 | [SecurityPolicyViolationEventInit](https://www.w3.org/TR/CSP2/#securitypolicyviolationeventinit-interface) | dictionary | SecurityPolicyViolationEventInit | Dictionary that is used to create SecurityPolicyViolationEvent. |
 | | attribute | blockedURI | Returns the requested URL of the resource that was prevented from loading. |
 | | attribute | violatedDirective | Returns the policy directive that was violated. |
@@ -1625,7 +1630,7 @@ supported.
 | | attribute | propertyName | The name of the CSS property the transition is associated with. |
 | | attribute | elapsedTime | Time, in seconds, the transition had been running at the time the event fired (`transition-delay` is not counted). |
 | | attribute | pseudoElement | The pseudo-element on which the transition ran (e.g. `"::before"`); empty string if not on a pseudo-element. **`[Unimplemented]` in `TransitionEventInit`** — read as the default empty string. |
-| [ErrorEvent](https://html.spec.whatwg.org/multipage/webappapis.html#the-errorevent-interface) | interface | ErrorEvent | Fired at the global object when an uncaught script error or rejected promise occurs. Constructor `new ErrorEvent(type, init)` is supported. See also the audit row in the Events appendix below for `document.createEvent('ErrorEvent')` caveat. |
+| [ErrorEvent](https://html.spec.whatwg.org/multipage/webappapis.html#the-errorevent-interface) | interface | ErrorEvent | Reports uncaught script errors at the global object. The global `onerror` handler receives the message, filename, line, column, and error. Returning `true` cancels the report event. Other targets receive the event object. In `new ErrorEvent(type, init)`, omitting `init.error` leaves `error` undefined. See also the audit row in the Events appendix below for `document.createEvent('ErrorEvent')` caveat. |
 | | attribute | message, filename, lineno, colno, error | The error description, source URL, line/column, and the optional `Error` instance, all round-tripped through the constructor. |
 | [CloseEvent](https://html.spec.whatwg.org/multipage/web-sockets.html#the-closeevent-interface) | interface | CloseEvent | Fired at a `WebSocket` when the connection closes. Constructor `new CloseEvent(type, init)` is supported. |
 | | attribute | wasClean | Whether the connection was cleanly closed. |
@@ -2288,7 +2293,7 @@ XMLHttpRequest is a constructor object. It is created by a `new` command, e.g., 
 | | method    | void open(ByteString method, DOMString url, boolean async = true, optional DOMString? username = null, optional DOMString? password = null)    | Sets the request method, request URL, and synchronous flag. Supported request method : GET, POST |
 | | method    | void setRequestHeader(ByteString name, ByteString value)    | Combines a header in author request headers. |
 | | attribute | upload | Returns an XMLHttpRequestUpload object that can be observed to monitor the progress of an upload. |
-| | method    | void send(optional DOMString? body = null)    | Initiates the request. The optional 'data' argument allows only UTF-8 encoded string type. The argument is ignored if request method is GET. |
+| | method    | void send(optional XMLHttpRequestBodyInit? body = null)    | Accepts a string, Blob (including File), BufferSource, FormData, or URLSearchParams. GET and HEAD ignore the body. |
 | | method    | void abort()    | Cancels any network activity. |
 | | method    | ByteString getAllResponseHeaders()    | Returns a string that contains all response headers. |
 | | method    | ByteString? getResponseHeader(ByteString name)    | Return the combined value given name and response’s header list. |
@@ -2345,8 +2350,9 @@ Blob object is used by an XMLHTTPRequest object to retrieve binary data. Support
 | |	method	| Promise<ArrayBuffer> arrayBuffer() | Returns a promise resolving with the blob's contents as an `ArrayBuffer`. |
 | |	typedef | (BufferSource or Blob or DOMString) BlobPart | |
 | [File](https://w3c.github.io/FileAPI/#dfn-file)            | interface | File           | `File` extends `Blob` with `name` and `lastModified` attributes. Exposed as a constructable global (`new File(parts, name, options)`). |
+| [FileList](https://w3c.github.io/FileAPI/#filelist-section) | interface | FileList | Window and workers expose file lists with indexed access, `length`, and `item(index)`. File inputs return the selected list through `input.files` and accept another list as a replacement. |
 | [FileReader](https://w3c.github.io/FileAPI/#APIASynch)     | interface | FileReader     | Asynchronous reader over `Blob`/`File`. Standard `readAsText`/`readAsArrayBuffer`/`readAsDataURL` plus `result`/`onload`/`onerror` are exposed. |
-| [FormData](https://xhr.spec.whatwg.org/#interface-formdata) | interface | FormData       | Constructable; supports `append`/`delete`/`get`/`getAll`/`has`/`set`. Accepted as the body of `XMLHttpRequest.send()` and `fetch()`. |
+| [FormData](https://xhr.spec.whatwg.org/#interface-formdata) | interface | FormData       | Supports `new FormData(form, submitter)`, ordered iteration, and `append`/`delete`/`get`/`getAll`/`has`/`set` with string and file entries. `XMLHttpRequest.send()` accepts the resulting form data as its request body. |
 
 ### Geolocation
 Extensions to the Navigator Object: The navigator is extended by the following attributes and methods.
@@ -2415,7 +2421,8 @@ is built, Worker globals. Sources: `src/core/dom/AbortController.idl` and
 | `AbortController` | Constructor, same-object `signal`, `abort(optional reason)`. |
 | `AbortSignal` | Extends `EventTarget`; not directly constructible. Static `abort(optional reason)`, readonly `aborted` and `reason`, `throwIfAborted()`, `onabort`. |
 | Cancellation semantics | Synchronous trusted `abort` event, first reason wins, omitted/undefined reason creates an `AbortError` DOMException in the signal's realm. Arbitrary JS reasons retain identity. Static `abort()` does not dispatch an event. |
-| Not yet implemented | Static `AbortSignal.timeout()` / `any()`, `addEventListener({signal})` cancellation, and Fetch/Request/stream cancellation integration. Providing a signal to these APIs does not enable cancellation. |
+| Event listeners | Passing `{signal}` to `addEventListener()` ties the registration to the signal. Aborting removes the listener before the signal dispatches its `abort` event. |
+| Not yet implemented | Static `AbortSignal.timeout()` / `any()` and cancellation integration with Fetch, Request, and streams. |
 
 Window coverage is registered in `tool/wpt/testharness_lists/dom_abort.res`:
 `event.any.html`, `AbortSignal.any.html`, and `reason-constructor.html`.
@@ -2471,10 +2478,12 @@ files an installed app can read.
 
 | Interface | Status |
 |-----------|--------|
-| `ReadableStream` | Constructor with `{start({enqueue, close})}` works. `cancel`, `getReader`, `locked` work. |
+| `ReadableStream` | Supports underlying source `start`, `pull`, and `cancel`, a queuing strategy with `highWaterMark` and `size`, and reading with `getReader()`. Pulls wait for the previous source callback to settle. Transferring an unlocked stream connects a reader in the receiving realm to the source through an internal message port. |
 |  | **`ReadableStream.tee`, `pipeTo`, `pipeThrough`, `ReadableStream.from` are `[Unimplemented]` / not exposed.** |
-| `ReadableStreamDefaultReader` | `read()`, `cancel()`, `releaseLock()`, `closed` exposed. The pull/enqueue path observed at runtime is **unreliable**: enqueued chunks do not always drain via `read()` in this build. **Prefer one-shot decoders (`response.text()`, `.arrayBuffer()`, `.blob()`) over streaming consumption.** |
-| **Not exposed** | `WritableStream`, `TransformStream`, `ByteLengthQueuingStrategy`, `CountQueuingStrategy`, `ReadableStreamBYOBReader`. Globals are `undefined`. |
+| `ReadableStreamDefaultReader` | `read()`, `cancel()`, `releaseLock()`, `closed` exposed. |
+| `ReadableStreamDefaultController` | The underlying source can query `desiredSize` and call `enqueue()`, `close()`, or `error()`. |
+| `ByteLengthQueuingStrategy`, `CountQueuingStrategy` | Expose `highWaterMark` and a realm-specific `size` function. Byte-length strategies measure the chunk's `byteLength`. Count strategies count one per chunk. |
+| **Not exposed** | `WritableStream`, `TransformStream`, `ReadableStreamBYOBReader`. Globals are `undefined`. |
 | **Blob** | `Blob.stream()` is NOT exposed. Use `await blob.text()` / `.arrayBuffer()`. |
 
 ### CSP (Content Security Policy)
@@ -2586,13 +2595,11 @@ The HTML form-control IDLs in `src/core/dom/HTMLFormElement.idl`, `HTMLInputElem
 |---------|--------|
 | Constraint validation API on every form control (`validity`, `validationMessage`, `willValidate`, `checkValidity()`, `reportValidity()`, `setCustomValidity()`) | **All `[Unimplemented]`.** Reading returns `undefined`; calling the methods raises `TypeError: Callee is not a function object`. Submission checks missing required values on inputs, textareas and selects. Other constraints and the `ValidityState` constructor are unimplemented. |
 | `HTMLInputElement` selection API (`select()`, `setSelectionRange()`, `setRangeText()`, `selectionStart/End/Direction`) and `valueAsDate` | All `[Unimplemented]`. Calling throws. `stepUp()`, `stepDown()` and `valueAsNumber` work for `type=range` only (see the HTMLInputElement member table). |
-| `HTMLInputElement` other attrs (`accept`, `alt`, `autocomplete`, `dirName`, `pattern`, `readOnly` (works on textarea, NOT input), `inputMode`, `height`, `width`, `src`, `useMap`, `align`, `indeterminate`, `files`, `list`) | `[Unimplemented]` — `undefined`. |
+| `HTMLInputElement` other attrs (`accept`, `alt`, `autocomplete`, `pattern`, `readOnly` (works on textarea, NOT input), `inputMode`, `height`, `width`, `src`, `useMap`, `align`, `indeterminate`, `list`) | `[Unimplemented]` — `undefined`. |
 | `HTMLTextAreaElement` selection/wrap (`wrap`, `select()`, `selectionStart/End/Direction`, `setRangeText()`, `setSelectionRange()`, `inputMode`) | `[Unimplemented]`. |
 | `HTMLOptGroupElement.label` | `[Unimplemented]` — `<optgroup label="X">` does not surface `label` via JS. |
 | `HTMLOutputElement.type` | Returns `""` (spec says `"output"`). |
 | **Interfaces not exposed at all** | `HTMLDataListElement`, `HTMLProgressElement`, `HTMLMeterElement` — the corresponding `<datalist>`/`<progress>`/`<meter>` tags fall through to `HTMLUnknownElement`. `<input list>` autocomplete UI does not work. |
-| `FormData` iteration | **`fd.entries`, `keys`, `values`, `forEach`, `[Symbol.iterator]` are all `undefined`** (IDL `iterable<>` is commented out). `for..of fd`, `Array.from(fd)`, `[...fd]` will throw or yield nothing. |
-| `FormData` Blob/File overloads | `append(name, Blob, filename)` / `set(name, Blob, filename)` are not exposed; `FormDataEntryValue` is `USVString` only. |
 
 ### Selection API and editing — not available
 
@@ -2648,7 +2655,7 @@ The existing canvas mixin tables are incomplete. Adding the missing pieces:
 | `Path2D` | Constructible: `new Path2D()` and `new Path2D(Path2D)`. Includes the full `CanvasPath` mixin. **`new Path2D(DOMString)` (SVG path-string overload) is not implemented** — engine logs a warning and returns an empty path. **`Path2D.addPath` is `[Unimplemented]`.** |
 | `ImageBitmapRenderingContext` | Obtained via `canvas.getContext("bitmaprenderer")`. The context object exists but `transferFromImageBitmap` is `[Unimplemented]`, so the context cannot display anything. |
 | `HTMLCanvasElement` extras | `toDataURL(type='image/png', quality)` works (PNG verified). **`toBlob(callback)` and `transferControlToOffscreen()` are `[Unimplemented]`.** |
-| `OffscreenCanvas` | Window exposes the constructor, mutable bitmap dimensions, and a stable `OffscreenCanvasRenderingContext2D` from `getContext("2d")`. Reuses the Canvas 2D drawing and pixel APIs, including `drawImage` with an offscreen canvas as source. `createImageBitmap` also accepts it as a source. Context settings use the default 2D configuration. Worker exposure, structured transfer, `transferToImageBitmap()`, `convertToBlob()`, and other context types are not supported. |
+| `OffscreenCanvas` | Window and workers expose the constructor, mutable bitmap dimensions, and a stable `OffscreenCanvasRenderingContext2D` from `getContext("2d")`. Reuses the Canvas 2D drawing and pixel APIs, including `drawImage` with an offscreen canvas as source. `createImageBitmap` also accepts it as a source. Context settings use the default 2D configuration. A canvas can be transferred before a context is acquired. The original becomes detached. `transferToImageBitmap()`, `convertToBlob()`, and other context types are not supported. |
 | `TextMetrics` | Only `width` is functional. **All 11 extended baseline metrics** (`actualBoundingBoxLeft/Right/Ascent/Descent`, `fontBoundingBoxAscent/Descent`, `emHeightAscent/Descent`, `hangingBaseline`, `alphabeticBaseline`, `ideographicBaseline`) are `[Unimplemented]` — read as `undefined`. |
 | `ImageData` | Constructor overloads `new ImageData(sw, sh)` and `new ImageData(Uint8ClampedArray, sw, optional sh)` are exposed. **`colorSpace` is not exposed**; pixel data is always sRGB. |
 | `CanvasImageSource` sources | A WebGL or WebGL 2 `<canvas>` is drawn, patterned and turned into an `ImageBitmap` through a copy of its drawing buffer (premultiplied; with `preserveDrawingBuffer: false` a buffer already presented reads cleared); a `bitmaprenderer` canvas yields nothing. **`drawImage(video)` draws nothing and `createPattern(video)` returns `null`** even when the video has a frame (HTML uses its current frame); only `createImageBitmap()` and WebGL take video frames. |
