@@ -337,6 +337,20 @@ xvfb-run -s '-screen 0 1920x1080x24' -a ./tool/runner/test_runner.py
 python3 tool/cli_test/run_cli_test.py
 ```
 
+### X11 GL+Cairo mask smoke test
+
+Build the `glib_cairo_gl` backend with the `x11` shell, then install Pillow and
+`xdotool` (on Ubuntu: `sudo apt install python3-pil xdotool`). The test creates
+local pages and checks captured pixels for gradients, URL masks, composited
+children, transforms, opacity, and scrolling:
+
+```sh
+xvfb-run -s '-screen 0 1920x1080x24' -a python3 tool/runner/mask_compositor_smoke.py
+```
+
+The overlapping composited layers case is tracked as an expected failure until
+the mask can be applied once to the combined group.
+
 If you want to capture the screenshot on the command line, use:
 
 ``` sh
