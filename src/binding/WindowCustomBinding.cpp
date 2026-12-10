@@ -22,6 +22,7 @@
 #include "PlatformIntegrationData.h"
 #include "binding/ScriptBindingInstance.h"
 #include "binding/ScriptEngineInstance.h"
+#include "binding/ScriptBindingSecurity.h"
 #include "core/dom/Document.h"
 #include "core/dom/ExecutionContext.h"
 #include "core/dom/DOMException.h"
@@ -35,6 +36,7 @@
 #include "core/modules/renderer/Renderer.h"
 #include "core/modules/sharedworker/SharedWorkerProcessManager.h"
 #include "core/page/BrowsingContext.h"
+#include "core/page/Location.h"
 #include "core/page/Window.h"
 #include "core/page/WebView.h"
 
@@ -82,6 +84,75 @@ void customExit(int returnCode)
 #endif
 
 namespace Starfish {
+
+static ValueRef* setLocationHref(ExecutionStateRef* state,
+                                 Optional<Location*> location, String* url)
+{
+    if (location) {
+        // HTML resolves the URL in the entry realm and initiates the
+        // navigation in the incumbent realm, which may differ.
+        auto* caller = static_cast<Window*>(
+            state->resolveCallerLexicalGlobalObject()->extraData());
+        try {
+            location->setHref(fetchResponsibleDocument(state),
+                              caller->document(), url);
+        } catch (DOMException* e) {
+            state->throwException(e->scriptValue());
+        }
+    }
+    return ValueRef::createUndefined();
+}
+
+ValueRef* hrefLocationSetterFunction(ExecutionStateRef* state,
+                                     ValueRef* thisValue, size_t argc,
+                                     ValueRef** argv, bool isNewExpression)
+{
+    GENERATE_THIS_AND_CHECK_TYPE(Location);
+    String* url = toBrowserString(state, argv[0]);
+    return setLocationHref(state, originalObj, url);
+}
+
+ValueRef* assignLocationFunction(ExecutionStateRef* state, ValueRef* thisValue,
+                                 size_t argc, ValueRef** argv,
+                                 bool isNewExpression)
+{
+    GENERATE_THIS_AND_CHECK_TYPE(Location);
+    try {
+        if (!ScriptBindingSecurity::
+                shouldAllowCrossOriginScriptAPIAccessToLocation(state,
+                                                                originalObj)) {
+            return ValueRef::createUndefined();
+        }
+    } catch (DOMException* e) {
+        state->throwException(e->scriptValue());
+        STARFISH_RELEASE_ASSERT_SHOULD_NOT_BE_HERE();
+    }
+    if (!argc) {
+        COMPOSE_MESSAGE(reason, ARGS_NOT_ENOUGH, "1", "0");
+        COMPOSE_MESSAGE(msg, FAILED_TO_EXECUTE, "assign", "Location", reason);
+        THROW_EXCEPTION(msg);
+    }
+    String* url = toBrowserString(state, argv[0]);
+    return setLocationHref(state, originalObj, url);
+}
+
+ValueRef* locationWindowSetterFunction(ExecutionStateRef* state,
+                                       ValueRef* thisValue, size_t argc,
+                                       ValueRef** argv, bool isNewExpression)
+{
+    GENERATE_WINDOW();
+    String* url = toBrowserString(state, argv[0]);
+    return setLocationHref(state, window->location(), url);
+}
+
+ValueRef* locationDocumentSetterFunction(ExecutionStateRef* state,
+                                         ValueRef* thisValue, size_t argc,
+                                         ValueRef** argv, bool isNewExpression)
+{
+    GENERATE_THIS_AND_CHECK_TYPE(Document);
+    String* url = toBrowserString(state, argv[0]);
+    return setLocationHref(state, originalObj->location(), url);
+}
 
 struct TimeOutData : public gc {
     TimeOutData(GlobalScope* globalScope)

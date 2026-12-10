@@ -624,6 +624,8 @@ http://web-platform.test:8000/html/browsers/history/the-location-interface/secur
 # [auto-fail] http://web-platform.test:8000/html/browsers/history/the-location-interface/location-protocol-setter-with-colon.sub.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_replace.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/assign-replace-from-iframe.html
+http://web-platform.test:8000/html/browsers/history/the-location-interface/assign-with-nested-iframe.html
+http://web-platform.test:8000/html/browsers/history/the-location-interface/location_assign.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/assign-replace-from-top-to-nested-iframe.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_reload.html
 http://web-platform.test:8000/html/browsers/history/the-location-interface/location_protocol.html
@@ -681,6 +683,8 @@ http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-d
 http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-documents/source/navigate-child-function.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-documents/navigation-unload-same-origin-fragment.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-documents/empty_fragment.html
+http://web-platform.test:8000/html/browsers/browsing-the-web/history-traversal/hashchange-same-fragment-does-not-fire.html
+# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/html/browsers/browsing-the-web/history-traversal/same-url.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/history-traversal/window-name-after-same-origin-sub-frame-navigation.sub.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/history-traversal/window-name-after-cross-origin-sub-frame-navigation.sub.html
 http://web-platform.test:8000/html/webappapis/timers/negative-settimeout.any.html

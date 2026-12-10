@@ -738,8 +738,10 @@ void ResourceURL::parseURLString(String* baseURL, String* url)
             isAbsolute = true;
         }
         STARFISH_ASSERT(isAbsolute);
-    } else {
-        // if the given baseURL isn't a special scheme it can't be a base url.
+    } else if (!isAbsolute) {
+        // An absolute URL with its own scheme does not use the base URL's
+        // path, even when the base has an opaque path.
+        // https://url.spec.whatwg.org/#scheme-state
         if (!baseURL->startsWith("file:", false) &&
             !baseURL->startsWith("http:", false) &&
             !baseURL->startsWith("https:", false)) {

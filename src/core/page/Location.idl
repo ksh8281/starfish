@@ -3,7 +3,7 @@
 
 interface Location {
 
-  [Unforgeable, CrossOrigin=Getter] stringifier attribute DOMString href;
+  [Unforgeable, CrossOrigin=Getter, Custom=Setter] stringifier attribute DOMString href;
   [Unforgeable, CrossOrigin] readonly attribute DOMString origin;
   [Unforgeable, CrossOrigin] attribute DOMString protocol;
   [Unforgeable, CrossOrigin] attribute DOMString host;
@@ -13,7 +13,7 @@ interface Location {
   [Unforgeable, CrossOrigin] attribute DOMString search;
   [Unforgeable, CrossOrigin] attribute DOMString hash;
 
-  [Unforgeable, CrossOrigin] void assign(DOMString url);
+  [Unforgeable, CrossOrigin, Custom] void assign(DOMString url);
   [Unforgeable, CallWith=ResponsibleDocument, RaisesException] void replace(USVString url);
   [Unforgeable, CrossOrigin] void reload();
 

@@ -49,13 +49,13 @@ public:
 
     enum class NavigationSource { Other, AnchorClick, Reload };
 
-    void assign(String* url);
     void assign(String* url, ReferrerURL* referrerURL,
                 NavigationSource source = NavigationSource::Other);
     void replace(Document* entryDocument, String* url);
     void reload(bool force = true);
 
-    void setHref(String* newURL);
+    void setHref(Document* entryDocument, Document* sourceDocument,
+                 String* url);
     void setHost(String* newHost);
     void setHostname(String* newHostname);
     void setPort(String* newPort);
@@ -76,7 +76,8 @@ private:
     void assign(ResourceURL* url, bool force = false,
                 NavigationSource source = NavigationSource::Other);
     void assign(ResourceURL* url, ReferrerURL* referrerURL, bool force = false,
-                NavigationSource source = NavigationSource::Other);
+                NavigationSource source = NavigationSource::Other,
+                bool sameOriginInitiator = true);
 
     // HTML "navigate" algorithm: a URL with a non-empty fragment that is
     // otherwise identical to the current document URL is a same-document

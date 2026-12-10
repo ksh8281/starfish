@@ -181,6 +181,21 @@ TEST_F(WebContainerAPITest, HistoryNavigation)
     m_lwe->ClearCache();
 }
 
+TEST_F(WebContainerAPITest, SameURLNavigationReplacesDocumentAndHistoryEntry)
+{
+    loadURL("data:text/html,<title>navigation</title>");
+    const auto length = js("history.length");
+    js("window.oldDocumentMarker = true");
+    loadAndWait([&] { js("location.href = location.href"); });
+    EXPECT_EQ("undefined", js("typeof window.oldDocumentMarker"));
+    EXPECT_EQ(length, js("history.length"));
+
+    js("window.oldDocumentMarker = true");
+    loadAndWait([&] { js("location.assign(location.href)"); });
+    EXPECT_EQ("undefined", js("typeof window.oldDocumentMarker"));
+    EXPECT_EQ(length, js("history.length"));
+}
+
 TEST_F(WebContainerAPITest, TimeoutFiresUnlessCleared)
 {
     struct Flags {

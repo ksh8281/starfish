@@ -24,6 +24,7 @@
 #include "core/dom/DOMException.h"
 #include "browser/history/HistoryManager.h"
 #include "core/dom/ExecutionContext.h"
+#include "core/dom/WebOrigin.h"
 #include "core/page/Location.h"
 #include "core/util/URL.h"
 #include "core/page/BrowsingContext.h"
@@ -133,16 +134,6 @@ bool Location::tryFragmentNavigate(ResourceURL* url, bool replaceEntry)
     return true;
 }
 
-void Location::setHref(String* newURL)
-{
-    ResourceURL* target =
-        new ResourceURL(newURL, document()->baseURL()->urlString());
-    if (tryFragmentNavigate(target)) {
-        return;
-    }
-    setLocation(newURL, new ReferrerURL(document()->documentURI()));
-}
-
 void Location::setHost(String* newHost)
 {
     ResourceURL* newUrl = url()->setHost(newHost);
@@ -210,13 +201,38 @@ void Location::setLocation(String* url, ReferrerURL* referrerURL,
     assign(url, referrerURL, source);
 }
 
-void Location::assign(String* url)
+static ResourceURL* parseLocationURL(Document* entryDocument, String* url)
 {
-    ResourceURL* r = new ResourceURL(url, document()->baseURL()->urlString());
-    if (tryFragmentNavigate(r)) {
+    // HTML parses against the entry settings object's API base URL, which
+    // can differ from the target Location's document and its <base>.
+    ResourceURL* target =
+        new ResourceURL(url, entryDocument->baseURL()->urlString());
+    if (!target->isValid() || ((target->isHTTPFamilyURL() ||
+                                target->isWSURL() || target->isWSSURL()) &&
+                               target->hostname()->isEmpty())) {
+        throw new DOMException(entryDocument->executionContext(),
+                               DOMException::SYNTAX_ERR,
+                               "Invalid navigation URL");
+    }
+    return target;
+}
+
+void Location::setHref(Document* entryDocument, Document* sourceDocument,
+                       String* url)
+{
+    if (!document()->isFullyActive()) {
         return;
     }
-    assign(r, document()->documentURI());
+    ResourceURL* target = parseLocationURL(entryDocument, url);
+    if (target->isFileURL() &&
+        !sourceDocument->executionContext()->allowLocalFileAccess(target)) {
+        return;
+    }
+    assign(target,
+           new ReferrerURL(sourceDocument->documentURI(),
+                           sourceDocument->referrerPolicy()),
+           false, NavigationSource::Other,
+           sourceDocument->webOrigin()->isSameOrigin(document()->webOrigin()));
 }
 
 void Location::assign(String* url, ReferrerURL* referrerURL,
@@ -276,13 +292,13 @@ class HeaderResourceClient : public ResourceClient {
 public:
     HeaderResourceClient(Location* location, ResourceURL* url,
                          ReferrerURL* referrerURL, bool force, Resource* res,
-                         bool reload)
+                         HistoryManagerAction action)
         : ResourceClient(res)
         , m_location(location)
         , m_url(url)
         , m_referrerURL(referrerURL)
         , m_force(force)
-        , m_reload(reload)
+        , m_action(action)
     {
     }
 
@@ -342,22 +358,9 @@ private:
             p->force = m_force;
             m_location->webView()->callPublicWebViewHandler(
                 ShouldOverrideUrlLoading, (void*)p);
-        } else if (canNavigate) {
-            // Leaving the initial empty document replaces its entry, even
-            // when the destination is another about:blank document.
-            // https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-navigation-must-be-a-replace
-            Document* document = m_location->document();
-            auto action = HistoryManagerAction::Add;
-            if (m_reload) {
-                action = HistoryManagerAction::Reload;
-            } else if (document->isInitialAboutBlank()) {
-                action = HistoryManagerAction::Replace;
-            }
-            if (action != HistoryManagerAction::Add || m_force ||
-                !m_location->url()->urlString()->equals(m_url->urlString())) {
-                navigateImpl(document->browsingContext(), m_url, m_referrerURL,
-                             action, m_navigationStart);
-            }
+        } else if (canNavigate && m_location->document()->isFullyActive()) {
+            navigateImpl(m_location->document()->browsingContext(), m_url,
+                         m_referrerURL, m_action, m_navigationStart);
         }
 
         if (!isBrowsableContent &&
@@ -408,14 +411,17 @@ private:
     ResourceURL* m_url;
     ReferrerURL* m_referrerURL;
     bool m_force;
-    bool m_reload;
+    HistoryManagerAction m_action;
     uint64_t m_navigationStart{ coarsePerformanceMicroseconds(
         performanceClockMicroseconds()) };
 };
 
 void Location::assign(ResourceURL* url, ReferrerURL* referrerURL, bool force,
-                      NavigationSource source)
+                      NavigationSource source, bool sameOriginInitiator)
 {
+    if (!document()->isFullyActive()) {
+        return;
+    }
     if (url->isFileURL() &&
         !document()->executionContext()->allowLocalFileAccess(url)) {
         return;
@@ -430,11 +436,23 @@ void Location::assign(ResourceURL* url, ReferrerURL* referrerURL, bool force,
         }
     }
 #endif
-    // check whether the resource can be displayed
+    if (source != NavigationSource::Reload && !force &&
+        tryFragmentNavigate(url)) {
+        return;
+    }
+    // HTML replaces the history entry for a same-origin navigation to the
+    // active URL. An identical URL without a fragment still loads a document.
+    // https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate
+    auto action = HistoryManagerAction::Add;
+    if (source == NavigationSource::Reload) {
+        action = HistoryManagerAction::Reload;
+    } else if (document()->isInitialAboutBlank() ||
+               (sameOriginInitiator && *url == *document()->documentURI())) {
+        action = HistoryManagerAction::Replace;
+    }
     HeaderResource* resource = document()->resourceLoader().fetchHeader(url);
-    resource->addResourceClient(
-        new HeaderResourceClient(this, url, referrerURL, force, resource,
-                                 source == NavigationSource::Reload));
+    resource->addResourceClient(new HeaderResourceClient(
+        this, url, referrerURL, force, resource, action));
 
     RequestData* reqData = new RequestData();
     reqData->m_url = url;
@@ -452,17 +470,7 @@ void Location::replace(Document* entryDocument, String* url)
     if (!document()->isFullyActive()) {
         return;
     }
-    // HTML parses against the entry settings object's API base URL, which
-    // can differ from the target Location's document and its <base>.
-    ResourceURL* target =
-        new ResourceURL(url, entryDocument->baseURL()->urlString());
-    if (!target->isValid() || ((target->isHTTPFamilyURL() ||
-                                target->isWSURL() || target->isWSSURL()) &&
-                               target->hostname()->isEmpty())) {
-        throw new DOMException(entryDocument->executionContext(),
-                               DOMException::SYNTAX_ERR,
-                               "Invalid navigation URL");
-    }
+    ResourceURL* target = parseLocationURL(entryDocument, url);
     if (target->isFileURL() &&
         !entryDocument->executionContext()->allowLocalFileAccess(target)) {
         return;
