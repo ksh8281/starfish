@@ -96,11 +96,12 @@ ScriptBindingInstance* PerformanceObserver::scriptBindingInstance()
 void PerformanceObserver::observe(const PerformanceObserverInit& options)
 {
     auto* context = m_performance->executionContext();
-    if (options.hasEntryTypes() == options.hasType() ||
-        (options.hasEntryTypes() && options.hasBuffered())) {
-        throw new DOMException(
-            context, DOMException::SCRIPT_TYPE_ERR,
-            "Specify either entryTypes alone or type with optional buffered.");
+    // The Performance Timeline observe algorithm rejects extra members with
+    // entryTypes. The tentative buffered-flag WPT instead accepts buffered in
+    // list mode and only replays entries for single-type observers.
+    if (options.hasEntryTypes() == options.hasType()) {
+        throw new DOMException(context, DOMException::SCRIPT_TYPE_ERR,
+                               "Specify either entryTypes or type.");
     }
     Mode mode = options.hasEntryTypes() ? Mode::Multiple : Mode::Single;
     if (m_mode != Mode::Undefined && m_mode != mode) {

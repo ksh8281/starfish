@@ -131,9 +131,8 @@ http://web-platform.test:8000/html/infrastructure/safe-passing-of-structured-dat
 http://web-platform.test:8000/streams/transferable/worker.html
 http://web-platform.test:8000/performance-timeline/buffered-flag-after-timeout.any.worker.html
 http://web-platform.test:8000/performance-timeline/buffered-flag-observer.any.worker.html
-# This pinned tentative test ignores buffered with entryTypes. Performance
-# Timeline observe() step 3 requires a TypeError for this dictionary.
-# [auto-fail:SUBTESTS_FAILED] http://web-platform.test:8000/performance-timeline/buffered-flag-with-entryTypes-observer.tentative.any.worker.html
+# The experimental list-mode behavior follows this tentative test.
+http://web-platform.test:8000/performance-timeline/buffered-flag-with-entryTypes-observer.tentative.any.worker.html
 http://web-platform.test:8000/performance-timeline/case-sensitivity.any.worker.html
 http://web-platform.test:8000/performance-timeline/droppedentriescount.any.worker.html
 http://web-platform.test:8000/performance-timeline/idlharness.any.worker.html
