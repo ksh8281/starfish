@@ -319,6 +319,14 @@ void HTMLIFrameElement::navigate(ResourceURL* url, HistoryManagerAction type,
                                  bool reportResourceTiming,
                                  Optional<uint64_t> navigationStart)
 {
+    // On initial insertion the empty document already exists when the iframe
+    // load event runs. Later about:blank navigations use the normal loader.
+    // https://html.spec.whatwg.org/multipage/iframe-embed-object.html#process-the-iframe-attributes
+    bool initialAboutBlank =
+        !m_browsingContext &&
+        elementType ==
+            CustomHTMLIFrameElementType::NotCustomHTMLIFrameElement &&
+        url->isAboutURL() && url->pathname()->equals("blank");
     PreviousDocumentTiming previous(navigationStart);
     // Check the initiator before creating a document with the target's
     // origin; otherwise a file: target would authorize its own load.
@@ -377,12 +385,15 @@ void HTMLIFrameElement::navigate(ResourceURL* url, HistoryManagerAction type,
         m_browsingContext->m_isSVGImage =
             elementType == CustomHTMLIFrameElementType::SVG;
         m_browsingContext->setName(name);
-        m_reportsResourceTiming = reportResourceTiming;
-        m_browsingContext->open(url, type, referrerURL, srcdocSource,
-                                &previous);
+        m_reportsResourceTiming = reportResourceTiming && !initialAboutBlank;
+        m_browsingContext->open(url, type, referrerURL, srcdocSource, &previous,
+                                initialAboutBlank);
 
         if (!m_contentWindowProxy) {
             m_contentWindowProxy = m_browsingContext->window()->window();
+        }
+        if (initialAboutBlank) {
+            childBrowsingContextLoaded();
         }
     }
 }

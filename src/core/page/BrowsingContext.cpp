@@ -52,6 +52,7 @@
 #include "core/dom/TouchEvent.h"
 #include "core/dom/CompositionEvent.h"
 #include "core/dom/Scrolling.h"
+#include "core/dom/WebOrigin.h"
 #include "core/page/Location.h"
 #include "core/page/Window.h"
 #include "core/style/CSSStyleSheet.h"
@@ -174,7 +175,8 @@ ScriptBindingInstance* BrowsingContext::scriptBindingInstance()
 void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
                            ReferrerURL* referrerURL,
                            Optional<String*> srcdocSource,
-                           Optional<const PreviousDocumentTiming*> previous)
+                           Optional<const PreviousDocumentTiming*> previous,
+                           bool initialAboutBlank)
 {
     initFlags();
 
@@ -214,7 +216,7 @@ void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
             *previous.value());
     }
 
-    if (srcdocSource) {
+    if (srcdocSource || initialAboutBlank) {
         bool inheritOrigin = true;
         auto sandbox =
             m_sourceElement->getAttribute(String::createASCIIString("sandbox"));
@@ -234,6 +236,9 @@ void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
         if (inheritOrigin) {
             m_window->document()->setWebOrigin(
                 m_sourceElement->document()->webOrigin());
+        } else if (initialAboutBlank) {
+            m_window->document()->setWebOrigin(
+                WebOrigin::createDocumentOrigin(url));
         }
     }
 
@@ -266,7 +271,11 @@ void BrowsingContext::open(ResourceURL* url, HistoryManagerAction type,
     if (type == HistoryManagerAction::Intact)
         m_window->performance()->setNavigationType(
             String::createASCIIStringWithNoCopy("back_forward"));
-    m_window->document()->init(referrerURL, srcdocSource);
+    if (initialAboutBlank) {
+        m_window->document()->initInitialAboutBlank(referrerURL);
+    } else {
+        m_window->document()->init(referrerURL, srcdocSource);
+    }
     m_window->performance()->timing()->m_requestStart =
         performanceClockMicroseconds() / 1000;
 

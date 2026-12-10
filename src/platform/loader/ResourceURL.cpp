@@ -567,6 +567,19 @@ void ResourceURL::resolvePositions()
     m_protocolEnd = pos + 1;
 
     bool hierarchical = m_urlString->charAt(m_protocolEnd) == '/';
+    if (isAboutURL() && !hierarchical) {
+        // An about URL with an opaque path has no authority. The first
+        // character after its scheme starts the path, including in
+        // about:blank?query#fragment.
+        m_usernameStart = m_usernameEnd = m_passwordEnd = m_hostEnd =
+            m_portEnd = m_protocolEnd;
+        size_t query = m_urlString->find("?", 1, m_protocolEnd);
+        size_t fragment = m_urlString->find("#", 1, m_protocolEnd);
+        m_hashEnd = m_urlString->length();
+        m_searchEnd = std::min<size_t>(fragment, m_hashEnd);
+        m_pathEnd = std::min<size_t>(query, m_searchEnd);
+        return;
+    }
     bool hasSecondSlash =
         hierarchical && m_urlString->charAt(m_protocolEnd + 1) == '/';
 
@@ -803,7 +816,7 @@ void ResourceURL::parseURLString(String* baseURL, String* url)
         m_protocol = BLOB_PROTOCOL;
     } else if (m_urlString->startsWith("data", false)) {
         m_protocol = DATA_PROTOCOL;
-    } else if (m_urlString->startsWith("about", false)) {
+    } else if (m_urlString->startsWith("about:", false)) {
         m_protocol = ABOUT_PROTOCOL;
     } else if (m_urlString->startsWith("javascript", false)) {
         m_protocol = JAVASCRIPT_PROTOCOL;
@@ -1245,7 +1258,8 @@ ResourceURL* ResourceURL::setPort(String* newPort)
 
 String* ResourceURL::pathname()
 {
-    if (m_portEnd != m_pathEnd) {
+    if (m_portEnd != m_pathEnd ||
+        (isAboutURL() && m_portEnd == m_protocolEnd)) {
         return m_urlString->substring(m_portEnd, m_pathEnd - m_portEnd);
     } else {
         return String::createASCIIString("/");

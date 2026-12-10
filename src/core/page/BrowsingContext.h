@@ -358,7 +358,8 @@ private:
     // HTMLIFrameElement::navigate
     void open(ResourceURL* url, HistoryManagerAction type,
               ReferrerURL* referrerURL, Optional<String*> srcdocSource = {},
-              Optional<const PreviousDocumentTiming*> previous = {});
+              Optional<const PreviousDocumentTiming*> previous = {},
+              bool initialAboutBlank = false);
 
     void didFocusEvent();
 #if defined(STARFISH_ANDROID)

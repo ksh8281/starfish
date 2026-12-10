@@ -342,17 +342,21 @@ private:
             p->force = m_force;
             m_location->webView()->callPublicWebViewHandler(
                 ShouldOverrideUrlLoading, (void*)p);
-        } else {
-            if (canNavigate) {
-                if (m_reload || m_force ||
-                    !m_location->url()->urlString()->equals(
-                        m_url->urlString())) {
-                    navigateImpl(m_location->document()->browsingContext(),
-                                 m_url, m_referrerURL,
-                                 m_reload ? HistoryManagerAction::Reload
-                                          : HistoryManagerAction::Add,
-                                 m_navigationStart);
-                }
+        } else if (canNavigate) {
+            // Leaving the initial empty document replaces its entry, even
+            // when the destination is another about:blank document.
+            // https://html.spec.whatwg.org/multipage/browsing-the-web.html#the-navigation-must-be-a-replace
+            Document* document = m_location->document();
+            auto action = HistoryManagerAction::Add;
+            if (m_reload) {
+                action = HistoryManagerAction::Reload;
+            } else if (document->isInitialAboutBlank()) {
+                action = HistoryManagerAction::Replace;
+            }
+            if (action != HistoryManagerAction::Add || m_force ||
+                !m_location->url()->urlString()->equals(m_url->urlString())) {
+                navigateImpl(document->browsingContext(), m_url, m_referrerURL,
+                             action, m_navigationStart);
             }
         }
 

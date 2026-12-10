@@ -145,6 +145,7 @@ Document::Document(Window* window, ScriptBindingInstance* scriptBindingInstance,
     , m_throwOnDynamicMarkupInsertion(false)
     , m_ignoreOpensDuringUnloadCounter(false)
     , m_salvageable(true)
+    , m_isInitialAboutBlank(false)
     , m_domContentLoadedFired(false)
     , m_onLoadFired(false)
     , m_isFocusRingCacheValid(false)
@@ -384,6 +385,28 @@ void Document::setCookie(String* cookie)
         executionContext(), documentURI(), cookie);
 }
 
+void Document::initInitialAboutBlank(ReferrerURL* referrerURL)
+{
+    m_isInitialAboutBlank = true;
+    // The initial empty document is populated before its iframe becomes
+    // observable. It has no navigation response or deferred load task.
+    // https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context-and-document
+    m_srcdocBaseURL = browsingContext()->sourceElement()->document()->baseURL();
+    updateBaseURL();
+    setReferrer(referrerURL);
+    setTypeIsXML(false);
+    setContentType(String::createASCIIString("text/html"));
+    setCompatibilityMode(CompatibilityMode::QuirksMode);
+    m_documentBuilder = new HTMLDocumentBuilder(this);
+    Element* html = createElement(String::createASCIIString("html"));
+    appendChild(html);
+    html->appendChild(createElement(String::createASCIIString("head")));
+    html->appendChild(createElement(String::createASCIIString("body")));
+    m_domContentLoadedFired = true;
+    m_onLoadFired = true;
+    setReadyState(DocumentReadyStateComplete);
+}
+
 void Document::init(ReferrerURL* referrerURL, Optional<String*> srcdocSource)
 {
     m_resourceLoader->markDocumentOpenState();
@@ -536,6 +559,7 @@ Document* Document::open(Document* responsibleDoc, String*, String*)
     m_documentBuilder = new HTMLDocumentBuilder(this);
     m_documentBuilder->asHTMLDocumentBuilder()->openFunctionExplicitCalled();
     m_openFunctionExplicitCalled = true;
+    m_isInitialAboutBlank = false;
     m_domContentLoadedFired = false;
     m_onLoadFired = false;
 

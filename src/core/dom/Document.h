@@ -427,6 +427,11 @@ public:
     void setCookie(String* cookie);
     bool isCookieAverse() const;
 
+    bool isInitialAboutBlank() const
+    {
+        return m_isInitialAboutBlank;
+    }
+    void initInitialAboutBlank(ReferrerURL* referrerURL);
     void init(ReferrerURL* referrerURL, Optional<String*> srcdocSource = {});
     void dispose(Optional<PreviousDocumentTiming*> outgoing = {});
     void onIdle();
@@ -937,6 +942,7 @@ protected:
     bool m_ignoreOpensDuringUnloadCounter : 1;
     bool m_salvageable : 1;
     bool m_openFunctionExplicitCalled : 1;
+    bool m_isInitialAboutBlank : 1;
     bool m_domContentLoadedFired : 1;
     bool m_onLoadFired : 1;
     bool m_isFocusRingCacheValid : 1;

@@ -661,6 +661,8 @@ http://web-platform.test:8000/html/browsers/history/the-history-interface/combin
 http://web-platform.test:8000/html/browsers/history/the-history-interface/combination_history_002.html
 http://web-platform.test:8000/html/browsers/history/the-history-interface/combination_history_001.html
 http://web-platform.test:8000/html/browsers/history/the-history-interface/006.html
+http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/load-event-iframe-element.html
+http://web-platform.test:8000/html/browsers/browsing-the-web/navigating-across-documents/initial-empty-document/load-pageshow-events-iframe-contentWindow.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/unloading-documents/unload/003.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/unloading-documents/unload/002.html
 http://web-platform.test:8000/html/browsers/browsing-the-web/unloading-documents/prompt/003.html
