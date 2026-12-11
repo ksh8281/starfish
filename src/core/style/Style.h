@@ -2918,17 +2918,12 @@ public:
     {
     }
 
-    void push_back(const CSSStyleValuePair& p)
+    void push_back(const CSSStyleValuePair& value)
     {
-        GCAtomicVector<CSSStyleValuePair>::push_back(p);
-        rootPointer(p);
+        pushBack(value);
     }
 
-    void pushBack(const CSSStyleValuePair& p)
-    {
-        GCAtomicVector<CSSStyleValuePair>::pushBack(p);
-        rootPointer(p);
-    }
+    void pushBack(const CSSStyleValuePair& value);
 
     template <class... Args>
     void emplace_back(Args&&... args)
@@ -3035,11 +3030,6 @@ protected:
         } else {
             return String::createASCIIString("/ ");
         }
-    }
-
-    void rootPointer(CSSStyleValuePair v)
-    {
-        v.rootPointerValue(m_pointerRooter);
     }
 
     Separator m_separator;
