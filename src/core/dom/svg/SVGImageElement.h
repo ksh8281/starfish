@@ -39,7 +39,7 @@ public:
 
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
-    virtual bool isSVGImageElement() const override;
+    DECLARE_BINDING_TYPE(SVGImageElement);
 
     virtual bool needsGeometryAttributes() override
     {

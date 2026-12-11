@@ -39,7 +39,7 @@ public:
 
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
-    virtual bool isXMLHttpRequestEventTarget() const override;
+    DECLARE_BINDING_TYPE(XMLHttpRequestEventTarget);
 
     virtual ExecutionContext* executionContext() const override;
 
@@ -68,7 +68,7 @@ public:
 
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
-    virtual bool isXMLHttpRequestUpload() const override;
+    DECLARE_BINDING_TYPE(XMLHttpRequestUpload);
     bool hasEventListeners() const;
 };
 
@@ -81,7 +81,7 @@ public:
 
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
-    virtual bool isXMLHttpRequest() const override;
+    DECLARE_BINDING_TYPE(XMLHttpRequest);
 
     ResourceRequest* resourceRequest()
     {

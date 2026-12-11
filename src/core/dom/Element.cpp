@@ -94,12 +94,8 @@ static bool hiddenElementChangeIsContained(Element* element, bool paintOnly);
 
 static bool isInHTMLNamespaceAndHTMLDocument(Element* e)
 {
-    if (e->namespaceURI().hasValue() &&
-        e->namespaceURI().getValue()->equals(HTML_NAMESPACE) &&
-        e->document()->isHTMLDocument()) {
-        return true;
-    }
-    return false;
+    return e->name().hasSameNamespaceURI(HTML_NAMESPACE) &&
+           e->document()->isHTMLDocument();
 }
 
 static AttributeName properAttributeName(Element* e, String* name)

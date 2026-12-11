@@ -240,15 +240,12 @@ STARFISH_COMMONLY_USED_SCRIPT_STRINGS(
 class GlobalBindingNameAccessorPropertyData
     : public ObjectRef::NativeDataAccessorPropertyData {
 public:
-    GlobalBindingNameAccessorPropertyData(
-        ScriptBindingInstance* instance,
-        GlobalBindingNameAccessorGetter valueGetter,
-        GlobalBindingNameAccessorSetter valueSetter)
+    GlobalBindingNameAccessorPropertyData(ScriptBindingInstance* instance,
+                                          const GlobalBindingName& binding)
         : NativeDataAccessorPropertyData(true, false, true, accessorGetter,
                                          accessorSetter)
         , m_instance(instance)
-        , m_valueGetter(valueGetter)
-        , m_valueSetter(valueSetter)
+        , m_binding(binding)
     {
     }
 
@@ -261,10 +258,8 @@ public:
         ExecutionStateRef* state, ObjectRef* self, ValueRef* receiver,
         ObjectRef::NativeDataAccessorPropertyData* data)
     {
-        auto globalBindingNameData =
-            reinterpret_cast<GlobalBindingNameAccessorPropertyData*>(data);
-        return globalBindingNameData->m_valueGetter(
-            globalBindingNameData->m_instance);
+        return static_cast<GlobalBindingNameAccessorPropertyData*>(data)
+            ->value();
     }
 
     static bool accessorSetter(ExecutionStateRef* state, ObjectRef* self,
@@ -272,17 +267,21 @@ public:
                                ObjectRef::NativeDataAccessorPropertyData* data,
                                ValueRef* setterInputData)
     {
-        auto globalBindingNameData =
-            reinterpret_cast<GlobalBindingNameAccessorPropertyData*>(data);
-        globalBindingNameData->m_valueGetter(globalBindingNameData->m_instance);
-        globalBindingNameData->m_valueSetter(globalBindingNameData->m_instance,
-                                             setterInputData);
+        static_cast<GlobalBindingNameAccessorPropertyData*>(data)->value() =
+            setterInputData;
         return true;
     }
 
-    ScriptBindingInstance* m_instance = nullptr;
-    GlobalBindingNameAccessorGetter m_valueGetter = nullptr;
-    GlobalBindingNameAccessorSetter m_valueSetter = nullptr;
+private:
+    ValueRef*& value() const
+    {
+        // A write can be the first access to a lazily installed constructor.
+        (m_instance->*m_binding.constructor)();
+        return m_instance->*m_binding.value;
+    }
+
+    ScriptBindingInstance* m_instance;
+    const GlobalBindingName& m_binding;
 };
 
 void ScriptBindingInstance::initBinding()
@@ -302,13 +301,12 @@ void ScriptBindingInstance::initBinding()
 }
 
 void ScriptBindingInstance::defineGlobalBindingNameAccessor(
-    ExecutionStateRef* state, ObjectRef* object, StringRef* name,
-    GlobalBindingNameAccessorGetter getter,
-    GlobalBindingNameAccessorSetter setter)
+    ExecutionStateRef* state, ObjectRef* object,
+    const GlobalBindingName& binding)
 {
     object->defineNativeDataAccessorProperty(
-        state, name,
-        new GlobalBindingNameAccessorPropertyData(this, getter, setter));
+        state, StringRef::createFromASCII(binding.name, strlen(binding.name)),
+        new GlobalBindingNameAccessorPropertyData(this, binding));
 }
 
 void ScriptBindingInstance::destroy()

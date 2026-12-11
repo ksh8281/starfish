@@ -36,7 +36,7 @@ public:
     WebGLQuery(ScriptBindingInstance* instance, WebGLRenderingContext* context,
                GLuint object);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;
-    bool isWebGLQuery() const override;
+    DECLARE_BINDING_TYPE(WebGLQuery);
 };
 
 class WebGLSampler : public WebGLObject {
@@ -44,7 +44,7 @@ public:
     WebGLSampler(ScriptBindingInstance* instance,
                  WebGLRenderingContext* context, GLuint object);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;
-    bool isWebGLSampler() const override;
+    DECLARE_BINDING_TYPE(WebGLSampler);
 };
 
 class WebGLSync : public WebGLObject {
@@ -52,7 +52,7 @@ public:
     WebGLSync(ScriptBindingInstance* instance, WebGLRenderingContext* context,
               GLsync object);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;
-    bool isWebGLSync() const override;
+    DECLARE_BINDING_TYPE(WebGLSync);
 
     GLsync glObject() const
     {
@@ -68,7 +68,7 @@ public:
     WebGLTransformFeedback(ScriptBindingInstance* instance,
                            WebGLRenderingContext* context, GLuint object);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;
-    bool isWebGLTransformFeedback() const override;
+    DECLARE_BINDING_TYPE(WebGLTransformFeedback);
 };
 
 class WebGLVertexArrayObject : public WebGLObject {
@@ -76,7 +76,7 @@ public:
     WebGLVertexArrayObject(ScriptBindingInstance* instance,
                            WebGLRenderingContext* context, GLuint object);
     void init(ScriptBindingInstance* instance, void* domObjectPointer) override;
-    bool isWebGLVertexArrayObject() const override;
+    DECLARE_BINDING_TYPE(WebGLVertexArrayObject);
 
     bool hasEverBound()
     {

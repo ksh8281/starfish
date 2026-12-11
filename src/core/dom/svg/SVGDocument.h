@@ -36,7 +36,7 @@ public:
 
     virtual void init(ScriptBindingInstance* instance,
                       void* domObjectPointer) override;
-    virtual bool isSVGDocument() const override;
+    DECLARE_BINDING_TYPE(SVGDocument);
 
     static Element* createSVGElement(Document* document,
                                      const QualifiedName& localName);
