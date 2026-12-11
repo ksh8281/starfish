@@ -508,6 +508,71 @@ void ComputedStyleCSSStyleDeclaration::updateWithLengthValueForMBP(
     addValuePair(cssStyleValuePair);
 }
 
+static CSSStyleValuePair resolvedFlowRelativeValue(
+    CSSStyleValuePair::KeyKind key, Optional<Frame*> frame,
+    CSSStyleValuePair (*resolve)(CSSStyleValuePair::KeyKind, FrameBox*))
+{
+    if (frame) {
+        if (frame->isFrameBox()) {
+            return resolve(key, frame->asFrameBox());
+        }
+        if (frame->isFrameInline()) {
+            Optional<InlineNonReplacedBox*> box =
+                blockContainer(frame.value())
+                    ->firstInlineNonReplacedBox(frame->asFrameInline());
+            if (box) {
+                return resolve(key, box.value());
+            }
+        }
+    }
+    CSSStyleValuePair result;
+    result.setKeyKind(key);
+    result.setValueKind(CSSStyleValuePair::Auto);
+    return result;
+}
+
+static void appendBorderImageLength(ValueList& values, BorderImageLength& side)
+{
+    if (side.isLength()) {
+        auto value = CSSStyleDeclaration::lengthToCSSStyleValue(side.length());
+        values.emplace_back(value.valueKind(), value.value());
+    } else {
+        values.emplace_back(CSSStyleValuePair::Number,
+                            static_cast<float>(side.number()));
+    }
+}
+
+static void appendRadius(ValueList& values, Length radius)
+{
+    CSSStyleValuePair value;
+    if (radius.isPercent()) {
+        value.setPercentageValue(radius.percent());
+    } else {
+        value.setLengthValue(CSSLength(radius.fixed()));
+    }
+    values.pushBack(value);
+}
+
+static CSSStyleValuePair computedCornerRadius(
+    CSSStyleValuePair::KeyKind key, ComputedStyle* style,
+    Length BorderRadiusData::*horizontal, Length BorderRadiusData::*vertical)
+{
+    auto* values = new ValueList(Separator::SpaceSeparator);
+    if (style->hasBorderRadius()) {
+        const auto radius = style->borderRadius();
+        appendRadius(*values, radius.*horizontal);
+        if (radius.*horizontal != radius.*vertical) {
+            appendRadius(*values, radius.*vertical);
+        }
+    } else {
+        appendRadius(*values, Length(Length::Fixed, 0));
+    }
+    CSSStyleValuePair result;
+    result.setKeyKind(key);
+    result.setValueList(values);
+    return result;
+}
+
 void ComputedStyleCSSStyleDeclaration::updateValue(
     CSSStyleValuePair::KeyKind keyKind, String* customPropertyName)
 {
@@ -672,94 +737,6 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
                 auto ret = frame->borderLeft();
                 return ret;
             });
-    } break;
-    case CSSStyleValuePair::KeyKind::BorderBlockStartWidth: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderBlockStartWidth);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::BorderBlockStartWidth,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::BorderBlockStartWidth, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::BorderBlockEndWidth: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderBlockEndWidth);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::BorderBlockEndWidth,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::BorderBlockEndWidth, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::BorderInlineStartWidth: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderInlineStartWidth);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::BorderInlineStartWidth,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::BorderInlineStartWidth, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::BorderInlineEndWidth: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderInlineEndWidth);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::BorderInlineEndWidth,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::BorderInlineEndWidth, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
     } break;
     case CSSStyleValuePair::KeyKind::Top:
     case CSSStyleValuePair::KeyKind::Right:
@@ -1019,96 +996,40 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
 
         addValuePair(fs);
     } break;
-    case CSSStyleValuePair::KeyKind::MinWidth: {
-        CSSStyleValuePair minW;
-        minW.setKeyKind(CSSStyleValuePair::KeyKind::MinWidth);
-        Length minWidth = style->minWidth();
-
-        if (minWidth.isAuto()) {
-            if (frame && frame->isFlexItem()) {
-                minW.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            } else {
-                minW.setLengthValue(CSSLength(CSSLength::PX, 0));
-            }
-        } else if (minWidth.isDefinite(false)) {
-            CSSStyleValuePair p = lengthToCSSStyleValue(minWidth);
-            p.setKeyKind(CSSStyleValuePair::KeyKind::MinWidth);
-            minW = p;
-        } else if (minWidth.isPercent()) {
-            minW.setPercentageValue(minWidth.percent());
-        } else if (minWidth.isCalc()) {
-            minW.setCalcValue(minWidth.calcData());
-        } else {
-            STARFISH_RELEASE_ASSERT_SHOULD_NOT_BE_HERE();
-        }
-
-        addValuePair(minW);
-    } break;
-    case CSSStyleValuePair::KeyKind::MinHeight: {
-        CSSStyleValuePair minH;
-        minH.setKeyKind(CSSStyleValuePair::KeyKind::MinHeight);
-        Length minHeight = style->minHeight();
-
-        if (minHeight.isAuto()) {
-            if (frame && frame->isFlexItem()) {
-                minH.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            } else {
-                minH.setLengthValue(CSSLength(CSSLength::PX, 0));
-            }
-        } else if (minHeight.isDefinite(false)) {
-            CSSStyleValuePair p = lengthToCSSStyleValue(minHeight);
-            p.setKeyKind(CSSStyleValuePair::KeyKind::MinHeight);
-            minH = p;
-        } else if (minHeight.isPercent()) {
-            minH.setPercentageValue(minHeight.percent());
-        } else if (minHeight.isCalc()) {
-            minH.setCalcValue(minHeight.calcData());
-        } else {
-            STARFISH_RELEASE_ASSERT_SHOULD_NOT_BE_HERE();
-        }
-
-        addValuePair(minH);
-    } break;
-    case CSSStyleValuePair::KeyKind::MaxWidth: {
-        CSSStyleValuePair maxW;
-        maxW.setKeyKind(CSSStyleValuePair::KeyKind::MaxWidth);
-        Length maxWidth = style->maxWidth();
-
-        if (maxWidth.isAuto()) {
-            maxW.setValueKind(CSSStyleValuePair::ValueKind::None);
-        } else if (maxWidth.isDefinite(false)) {
-            CSSStyleValuePair p = lengthToCSSStyleValue(maxWidth);
-            p.setKeyKind(CSSStyleValuePair::KeyKind::MaxWidth);
-            maxW = p;
-        } else if (maxWidth.isPercent()) {
-            maxW.setPercentageValue(maxWidth.percent());
-        } else if (maxWidth.isCalc()) {
-            maxW.setCalcValue(maxWidth.calcData());
-        } else {
-            STARFISH_RELEASE_ASSERT_SHOULD_NOT_BE_HERE();
-        }
-
-        addValuePair(maxW);
-    } break;
+    case CSSStyleValuePair::KeyKind::MinWidth:
+    case CSSStyleValuePair::KeyKind::MinHeight:
+    case CSSStyleValuePair::KeyKind::MaxWidth:
     case CSSStyleValuePair::KeyKind::MaxHeight: {
-        CSSStyleValuePair maxH;
-        maxH.setKeyKind(CSSStyleValuePair::KeyKind::MaxHeight);
-        Length maxHeight = style->maxHeight();
-
-        if (maxHeight.isAuto()) {
-            maxH.setValueKind(CSSStyleValuePair::ValueKind::None);
-        } else if (maxHeight.isDefinite(false)) {
-            CSSStyleValuePair p = lengthToCSSStyleValue(maxHeight);
-            p.setKeyKind(CSSStyleValuePair::KeyKind::MaxHeight);
-            maxH = p;
-        } else if (maxHeight.isPercent()) {
-            maxH.setPercentageValue(maxHeight.percent());
-        } else if (maxHeight.isCalc()) {
-            maxH.setCalcValue(maxHeight.calcData());
+        using Key = CSSStyleValuePair::KeyKind;
+        bool minimum = keyKind == Key::MinWidth || keyKind == Key::MinHeight;
+        Length length;
+        if (minimum) {
+            length = keyKind == Key::MinWidth ? style->minWidth()
+                                              : style->minHeight();
+        } else {
+            length = keyKind == Key::MaxWidth ? style->maxWidth()
+                                              : style->maxHeight();
+        }
+        CSSStyleValuePair pair;
+        if (length.isAuto()) {
+            if (!minimum) {
+                pair.setValueKind(CSSStyleValuePair::None);
+            } else if (frame && frame->isFlexItem()) {
+                pair.setValueKind(CSSStyleValuePair::Auto);
+            } else {
+                pair.setLengthValue(CSSLength(CSSLength::PX, 0));
+            }
+        } else if (length.isDefinite(false)) {
+            pair = lengthToCSSStyleValue(length);
+        } else if (length.isPercent()) {
+            pair.setPercentageValue(length.percent());
+        } else if (length.isCalc()) {
+            pair.setCalcValue(length.calcData());
         } else {
             STARFISH_RELEASE_ASSERT_SHOULD_NOT_BE_HERE();
         }
-        addValuePair(maxH);
+        pair.setKeyKind(keyKind);
+        addValuePair(pair);
     } break;
     case CSSStyleValuePair::KeyKind::BackgroundImage: {
         CSSStyleValuePair bgImage;
@@ -1376,48 +1297,21 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
         addValuePair(p);
     } break;
     case CSSStyleValuePair::KeyKind::BorderImageSlice: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderImageSlice);
-        p.setValueKind(CSSStyleValuePair::ValueKind::ValueListKind);
-        ValueList* vals = new ValueList(Separator::SpaceSeparator);
-        BorderData border = style->border();
-        BorderImageLengthBox box = border.image().slices();
-
-        if (box.top().isLength()) {
-            CSSStyleValuePair t = lengthToCSSStyleValue(box.top().length());
-            vals->emplace_back(t.valueKind(), t.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.top().number());
-        }
-        if (box.right().isLength()) {
-            CSSStyleValuePair r = lengthToCSSStyleValue(box.right().length());
-            vals->emplace_back(r.valueKind(), r.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.right().number());
-        }
-        if (box.bottom().isLength()) {
-            CSSStyleValuePair b = lengthToCSSStyleValue(box.bottom().length());
-            vals->emplace_back(b.valueKind(), b.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.bottom().number());
-        }
-        if (box.left().isLength()) {
-            CSSStyleValuePair l = lengthToCSSStyleValue(box.left().length());
-            vals->emplace_back(l.valueKind(), l.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.left().number());
-        }
+        auto border = style->border();
+        auto box = border.image().slices();
+        auto* values = new ValueList(Separator::SpaceSeparator);
+        appendBorderImageLength(*values, box.top());
+        appendBorderImageLength(*values, box.right());
+        appendBorderImageLength(*values, box.bottom());
+        appendBorderImageLength(*values, box.left());
         if (border.image().sliceFill()) {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::KeywordValueKind,
-                               String::fromUTF8("fill"));
+            values->emplace_back(CSSStyleValuePair::KeywordValueKind,
+                                 String::fromUTF8("fill"));
         }
-
-        p.setValue(vals);
-        addValuePair(p);
+        CSSStyleValuePair result;
+        result.setKeyKind(keyKind);
+        result.setValueList(values);
+        addValuePair(result);
     } break;
     case CSSStyleValuePair::KeyKind::BorderImageRepeat: {
         BorderImageData bImage = style->border().image();
@@ -1439,88 +1333,28 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
         }
         addValuePair(p);
     } break;
-    case CSSStyleValuePair::KeyKind::BorderImageWidth: {
-        // FIXME: Need to refactor BorderImageLength.h, and update the lines
-        // below
-
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderImageWidth);
-        p.setValueKind(CSSStyleValuePair::ValueKind::ValueListKind);
-        ValueList* vals = new ValueList(Separator::SpaceSeparator);
-        BorderData border = style->border();
-        BorderImageLengthBox box = border.image().widths();
-
-        if (box.top().isLength()) {
-            CSSStyleValuePair t = lengthToCSSStyleValue(box.top().length());
-            vals->emplace_back(t.valueKind(), t.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.top().number());
-        }
-        if (box.right().isLength()) {
-            CSSStyleValuePair r = lengthToCSSStyleValue(box.right().length());
-            vals->emplace_back(r.valueKind(), r.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.right().number());
-        }
-        if (box.bottom().isLength()) {
-            CSSStyleValuePair b = lengthToCSSStyleValue(box.bottom().length());
-            vals->emplace_back(b.valueKind(), b.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.bottom().number());
-        }
-        if (box.left().isLength()) {
-            CSSStyleValuePair l = lengthToCSSStyleValue(box.left().length());
-            vals->emplace_back(l.valueKind(), l.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.bottom().number());
-        }
-
-        p.setValue(vals);
-        addValuePair(p);
-    } break;
+    case CSSStyleValuePair::KeyKind::BorderImageWidth:
     case CSSStyleValuePair::KeyKind::BorderImageOutset: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::BorderImageOutset);
-        p.setValueKind(CSSStyleValuePair::ValueKind::ValueListKind);
-        ValueList* vals = new ValueList(Separator::SpaceSeparator);
-        BorderData border = style->border();
-        BorderImageLengthBox box = border.image().outsets();
-
-        if (box.top().isLength()) {
-            CSSStyleValuePair t = lengthToCSSStyleValue(box.top().length());
-            vals->emplace_back(t.valueKind(), t.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.top().number());
-        }
-        if (box.right().isLength()) {
-            CSSStyleValuePair r = lengthToCSSStyleValue(box.right().length());
-            vals->emplace_back(r.valueKind(), r.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.right().number());
-        }
-        if (box.bottom().isLength()) {
-            CSSStyleValuePair b = lengthToCSSStyleValue(box.bottom().length());
-            vals->emplace_back(b.valueKind(), b.value());
-        } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.bottom().number());
-        }
+        auto border = style->border();
+        auto box = keyKind == CSSStyleValuePair::KeyKind::BorderImageWidth
+                       ? border.image().widths()
+                       : border.image().outsets();
+        auto* values = new ValueList(Separator::SpaceSeparator);
+        appendBorderImageLength(*values, box.top());
+        appendBorderImageLength(*values, box.right());
+        appendBorderImageLength(*values, box.bottom());
         if (box.left().isLength()) {
-            CSSStyleValuePair l = lengthToCSSStyleValue(box.left().length());
-            vals->emplace_back(l.valueKind(), l.value());
+            appendBorderImageLength(*values, box.left());
         } else {
-            vals->emplace_back(CSSStyleValuePair::ValueKind::Number,
-                               (float)box.bottom().number());
+            // FIXME: Numeric left widths and outsets currently use the bottom
+            // side.
+            values->emplace_back(CSSStyleValuePair::Number,
+                                 static_cast<float>(box.bottom().number()));
         }
-
-        p.setValue(vals);
-        addValuePair(p);
+        CSSStyleValuePair result;
+        result.setKeyKind(keyKind);
+        result.setValueList(values);
+        addValuePair(result);
     } break;
     case CSSStyleValuePair::KeyKind::TransformOrigin: {
         CSSStyleValuePair p;
@@ -2768,182 +2602,24 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
         }
         addValuePair(p);
     } break;
-    case CSSStyleValuePair::KeyKind::MarginBlockStart: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::MarginBlockStart);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::MarginBlockStart,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::MarginBlockStart, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::MarginBlockEnd: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::MarginBlockEnd);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::MarginBlockEnd,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::MarginBlockEnd, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::MarginInlineEnd: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::MarginInlineEnd);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::MarginInlineEnd,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::MarginInlineEnd, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::MarginInlineStart: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::MarginInlineStart);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::MarginInlineStart,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::MarginInlineStart, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::PaddingBlockStart: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::PaddingBlockStart);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::PaddingBlockStart,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::PaddingBlockStart, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::PaddingBlockEnd: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::PaddingBlockEnd);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeBlockProperties(
-                CSSStyleValuePair::KeyKind::PaddingBlockEnd,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeBlockProperties(
-                    CSSStyleValuePair::KeyKind::PaddingBlockEnd, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::PaddingInlineEnd: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::PaddingInlineEnd);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::PaddingInlineEnd,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::PaddingInlineEnd, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
-    case CSSStyleValuePair::KeyKind::PaddingInlineStart: {
-        CSSStyleValuePair p;
-        p.setKeyKind(CSSStyleValuePair::KeyKind::PaddingInlineStart);
-        if (frame && frame->isFrameBox()) {
-            p = resolveFlowRelativeInlineProperties(
-                CSSStyleValuePair::KeyKind::PaddingInlineStart,
-                frame->asFrameBox());
-        } else if (frame && frame->isFrameInline()) {
-            InlineNonReplacedBox* inb =
-                blockContainer(frame)->firstInlineNonReplacedBox(
-                    frame->asFrameInline());
-            if (inb != nullptr) {
-                p = resolveFlowRelativeInlineProperties(
-                    CSSStyleValuePair::KeyKind::PaddingInlineStart, inb);
-            } else {
-                p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-            }
-        } else {
-            p.setValueKind(CSSStyleValuePair::ValueKind::Auto);
-        }
-        addValuePair(p);
-    } break;
+    case CSSStyleValuePair::KeyKind::BorderBlockStartWidth:
+    case CSSStyleValuePair::KeyKind::BorderBlockEndWidth:
+    case CSSStyleValuePair::KeyKind::MarginBlockStart:
+    case CSSStyleValuePair::KeyKind::MarginBlockEnd:
+    case CSSStyleValuePair::KeyKind::PaddingBlockStart:
+    case CSSStyleValuePair::KeyKind::PaddingBlockEnd:
+        addValuePair(resolvedFlowRelativeValue(
+            keyKind, frame, resolveFlowRelativeBlockProperties));
+        break;
+    case CSSStyleValuePair::KeyKind::BorderInlineStartWidth:
+    case CSSStyleValuePair::KeyKind::BorderInlineEndWidth:
+    case CSSStyleValuePair::KeyKind::MarginInlineStart:
+    case CSSStyleValuePair::KeyKind::MarginInlineEnd:
+    case CSSStyleValuePair::KeyKind::PaddingInlineStart:
+    case CSSStyleValuePair::KeyKind::PaddingInlineEnd:
+        addValuePair(resolvedFlowRelativeValue(
+            keyKind, frame, resolveFlowRelativeInlineProperties));
+        break;
     case CSSStyleValuePair::KeyKind::CustomProperty: {
         Node* nd = m_node;
         AtomicString key = AtomicString::createAtomicString(m_node->starfish(),
@@ -2987,76 +2663,26 @@ void ComputedStyleCSSStyleDeclaration::updateValue(
             nd = nd->renderingParentNode();
         }
     } break;
-#define ADD_VALUE_PAIR_BORDER_RADIUS(Name1Name2, name1Name2)                  \
-    case CSSStyleValuePair::KeyKind::Border##Name1Name2##Radius: {            \
-        CSSStyleValuePair p;                                                  \
-        p.setKeyKind(CSSStyleValuePair::KeyKind::Border##Name1Name2##Radius); \
-        p.setValueKind(CSSStyleValuePair::ValueKind::ValueListKind);          \
-        ValueList* valueList = new ValueList(Separator::SpaceSeparator);      \
-        if (style->hasBorderRadius()) {                                       \
-            if (style->borderRadius().m_##name1Name2##Vertical ==             \
-                style->borderRadius().m_##name1Name2##Horizontal) {           \
-                CSSStyleValuePair pair;                                       \
-                if (style->borderRadius()                                     \
-                        .m_##name1Name2##Vertical.isPercent()) {              \
-                    pair.setValueKind(                                        \
-                        CSSStyleValuePair::ValueKind::Percentage);            \
-                    pair.setPercentageValue(                                  \
-                        style->borderRadius()                                 \
-                            .m_##name1Name2##Vertical.percent());             \
-                } else {                                                      \
-                    pair.setValueKind(CSSStyleValuePair::ValueKind::Length);  \
-                    pair.setLengthValue(                                      \
-                        CSSLength(style->borderRadius()                       \
-                                      .m_##name1Name2##Vertical.fixed()));    \
-                }                                                             \
-                valueList->pushBack(pair);                                    \
-            } else {                                                          \
-                CSSStyleValuePair pair;                                       \
-                if (style->borderRadius()                                     \
-                        .m_##name1Name2##Horizontal.isPercent()) {            \
-                    pair.setValueKind(                                        \
-                        CSSStyleValuePair::ValueKind::Percentage);            \
-                    pair.setPercentageValue(                                  \
-                        style->borderRadius()                                 \
-                            .m_##name1Name2##Horizontal.percent());           \
-                } else {                                                      \
-                    pair.setValueKind(CSSStyleValuePair::ValueKind::Length);  \
-                    pair.setLengthValue(                                      \
-                        CSSLength(style->borderRadius()                       \
-                                      .m_##name1Name2##Horizontal.fixed()));  \
-                }                                                             \
-                valueList->pushBack(pair);                                    \
-                if (style->borderRadius()                                     \
-                        .m_##name1Name2##Vertical.isPercent()) {              \
-                    pair.setValueKind(                                        \
-                        CSSStyleValuePair::ValueKind::Percentage);            \
-                    pair.setPercentageValue(                                  \
-                        style->borderRadius()                                 \
-                            .m_##name1Name2##Vertical.percent());             \
-                } else {                                                      \
-                    pair.setValueKind(CSSStyleValuePair::ValueKind::Length);  \
-                    pair.setLengthValue(                                      \
-                        CSSLength(style->borderRadius()                       \
-                                      .m_##name1Name2##Vertical.fixed()));    \
-                }                                                             \
-                valueList->pushBack(pair);                                    \
-            }                                                                 \
-        } else {                                                              \
-            CSSStyleValuePair pair;                                           \
-            pair.setValueKind(CSSStyleValuePair::ValueKind::Length);          \
-            pair.setLengthValue(CSSLength(0.f));                              \
-            valueList->pushBack(pair);                                        \
-        }                                                                     \
-        p.setValueList(valueList);                                            \
-        addValuePair(p);                                                      \
-    } break;
-
-        ADD_VALUE_PAIR_BORDER_RADIUS(TopLeft, topLeft)
-        ADD_VALUE_PAIR_BORDER_RADIUS(BottomLeft, bottomLeft)
-        ADD_VALUE_PAIR_BORDER_RADIUS(TopRight, topRight)
-        ADD_VALUE_PAIR_BORDER_RADIUS(BottomRight, bottomRight)
-#undef ADD_VALUE_PAIR_BORDER_RADIUS
+    case CSSStyleValuePair::KeyKind::BorderTopLeftRadius:
+        addValuePair(computedCornerRadius(
+            keyKind, style, &BorderRadiusData::m_topLeftHorizontal,
+            &BorderRadiusData::m_topLeftVertical));
+        break;
+    case CSSStyleValuePair::KeyKind::BorderTopRightRadius:
+        addValuePair(computedCornerRadius(
+            keyKind, style, &BorderRadiusData::m_topRightHorizontal,
+            &BorderRadiusData::m_topRightVertical));
+        break;
+    case CSSStyleValuePair::KeyKind::BorderBottomRightRadius:
+        addValuePair(computedCornerRadius(
+            keyKind, style, &BorderRadiusData::m_bottomRightHorizontal,
+            &BorderRadiusData::m_bottomRightVertical));
+        break;
+    case CSSStyleValuePair::KeyKind::BorderBottomLeftRadius:
+        addValuePair(computedCornerRadius(
+            keyKind, style, &BorderRadiusData::m_bottomLeftHorizontal,
+            &BorderRadiusData::m_bottomLeftVertical));
+        break;
 
 #define ADD_VALUE_PAIR(KEY, VALUE, GETTER)                   \
     case CSSStyleValuePair::KeyKind::KEY: {                  \

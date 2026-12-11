@@ -512,7 +512,7 @@ public:
 #define CLEARER(Name)               \
     void clear##Name()              \
     {                               \
-        FIND_VALUE(Name);           \
+        auto it = findEntry(Name);  \
                                     \
         if (it == m_styles.end()) { \
             return;                 \
@@ -523,15 +523,8 @@ public:
 #define GETTER_VALUE(RETURN_TYPE, VALUE_NAME, name, Name, initVal)  \
     RETURN_TYPE* ensure##Name()                                     \
     {                                                               \
-        FIND_VALUE(Name);                                           \
-                                                                    \
-        if (it == m_styles.end()) {                                 \
-            RETURN_TYPE name = initVal;                             \
-            m_styles.emplace_back(KeyKind::Name, name);             \
-            return &m_styles.back().m_value.m_##VALUE_NAME;         \
-        }                                                           \
-                                                                    \
-        return &(*it).m_value.m_##VALUE_NAME;                       \
+        RETURN_TYPE initial = initVal;                              \
+        return &ensureValue(KeyKind::Name, initial).m_##VALUE_NAME; \
     }                                                               \
                                                                     \
     Optional<RETURN_TYPE> name()                                    \
@@ -561,12 +554,12 @@ public:
 
     LengthData* ensureOffset()
     {
-        FIND_VALUE(Offset);
+        auto it = findEntry(Offset);
 
         if (it == m_styles.end()) {
             LengthData* offset = new LengthData(Length());
-            m_styles.emplace_back(KeyKind::Offset, offset);
-            return m_styles.back().m_value.m_lengthData;
+            appendValue(KeyKind::Offset, offset);
+            return offset;
         }
 
         return (*it).m_value.m_lengthData;
@@ -630,13 +623,13 @@ public:
 #undef GETTER_VALUE
 
 #define GETTER_PTR(RETURN_TYPE, VALUE_NAME, name, Name) \
-    RETURN_TYPE* ensure##Name()                         \
+    NEVER_INLINE RETURN_TYPE* ensure##Name()            \
     {                                                   \
-        FIND_VALUE(Name);                               \
+        auto it = findEntry(Name);                      \
                                                         \
         if (it == m_styles.end()) {                     \
             RETURN_TYPE* name = new RETURN_TYPE();      \
-            m_styles.emplace_back(KeyKind::Name, name); \
+            appendValue(KeyKind::Name, name);           \
             return name;                                \
         }                                               \
                                                         \
@@ -717,7 +710,7 @@ public:
     {
         clearCounterReset();
         if (v) {
-            m_styles.emplace_back(KeyKind::CounterReset, v);
+            appendValue(KeyKind::CounterReset, v);
         }
     }
 
@@ -725,7 +718,7 @@ public:
     {
         clearCounterIncrement();
         if (v) {
-            m_styles.emplace_back(KeyKind::CounterIncrement, v);
+            appendValue(KeyKind::CounterIncrement, v);
         }
     }
 
@@ -742,7 +735,7 @@ public:
     {
         clearWillChange();
         if (v) {
-            m_styles.emplace_back(KeyKind::WillChange, v);
+            appendValue(KeyKind::WillChange, v);
         }
     }
 
@@ -750,7 +743,7 @@ public:
     {
         clearTextDecorationLine();
         if (v) {
-            m_styles.emplace_back(KeyKind::TextDecorationLine, v);
+            appendValue(KeyKind::TextDecorationLine, v);
         }
     }
 
@@ -767,15 +760,15 @@ public:
     {
         clearFilter();
         if (v) {
-            m_styles.emplace_back(KeyKind::Filter, v.value());
+            appendValue(KeyKind::Filter, v.value());
         }
     }
 
     void setCustomProperty(MutablePropertyValueList* v)
     {
-        FIND_VALUE(CustomProperty);
+        auto it = findEntry(CustomProperty);
         if (it == m_styles.end()) {
-            m_styles.emplace_back(KeyKind::CustomProperty, v);
+            appendValue(KeyKind::CustomProperty, v);
         } else {
             it->m_value = v;
         }
@@ -799,6 +792,14 @@ public:
     void* operator new[](size_t size) = delete;
 
     GCVector<RareComputedStyleValuePair> m_styles;
+
+private:
+    using Iterator = GCVector<RareComputedStyleValuePair>::iterator;
+    Iterator findEntry(KeyKind key);
+    RareComputedStyleValue& appendValue(KeyKind key,
+                                        RareComputedStyleValue value);
+    RareComputedStyleValue& ensureValue(KeyKind key,
+                                        RareComputedStyleValue initial);
 };
 
 class ComputedStyle : public gc {
@@ -959,10 +960,7 @@ public:
     }
 
     void markSomeNonInheritMemberExplicitlyInherited(
-        CSSStyleValuePair::KeyKind key)
-    {
-        m_explicitlyInheritedKeys |= explicitlyInheritedKeyBit(key);
-    }
+        CSSStyleValuePair::KeyKind key);
 
     // The marks live on the style object, so a re-resolve that allocates a
     // new one starts from an empty mask. The children that set them are not
